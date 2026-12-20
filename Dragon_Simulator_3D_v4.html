@@ -1,0 +1,2537 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Dragon Simulator 3D - Ejderha Simülatörü</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js r128 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- Google Fonts: Fredoka -->
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      overscroll-behavior: none;
+      font-family: 'Fredoka', sans-serif;
+      background: #0f172a;
+      touch-action: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    @media (max-width: 640px) {
+      .hud-pill { padding: 4px 10px !important; font-size: 12px !important; }
+      #joystick-zone {
+        bottom: calc(18px + env(safe-area-inset-bottom, 0px)) !important;
+        left: 14px !important;
+        width: 112px !important;
+        height: 112px !important;
+      }
+      #joystick-knob {
+        width: 48px !important;
+        height: 48px !important;
+        margin-left: -24px !important;
+        margin-top: -24px !important;
+      }
+    }
+    #game-canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      touch-action: none;
+    }
+    .pet-btn {
+      transition: transform 0.12s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.12s ease, opacity 0.15s;
+      box-shadow: 0 5px 0 rgba(0,0,0,0.28), 0 8px 18px rgba(0,0,0,0.22), inset 0 2px 0 rgba(255,255,255,0.45);
+    }
+    .pet-btn:hover:not(:disabled) { transform: translateY(-2px) scale(1.03); }
+    .pet-btn:active:not(:disabled) {
+      transform: translateY(3px) scale(0.97);
+      box-shadow: 0 2px 0 rgba(0,0,0,0.28), inset 0 2px 0 rgba(255,255,255,0.3);
+    }
+    .pet-btn:disabled { opacity: 0.58; cursor: not-allowed; }
+    .glass-panel {
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(14px);
+      border: 4px solid rgba(255, 255, 255, 0.98);
+      box-shadow: 0 20px 48px rgba(0,0,0,0.42), inset 0 0 0 2px rgba(99, 102, 241, 0.14);
+    }
+    .hud-pill {
+      background: rgba(15, 23, 42, 0.78);
+      backdrop-filter: blur(8px);
+      border: 2.5px solid rgba(255, 255, 255, 0.35);
+      box-shadow: 0 6px 16px rgba(0,0,0,0.32);
+    }
+    .rarity-Common { border-color: #94a3b8; background: linear-gradient(135deg, #f8fafc, #e2e8f0); }
+    .rarity-Rare { border-color: #38bdf8; background: linear-gradient(135deg, #e0f2fe, #bae6fd); }
+    .rarity-Epic { border-color: #a855f7; background: linear-gradient(135deg, #f3e8ff, #e9d5ff); }
+    .rarity-Legendary { border-color: #f59e0b; background: linear-gradient(135deg, #fef3c7, #fde68a); }
+    .rarity-Mythic { border-color: #f43f5e; background: linear-gradient(135deg, #ffe4e6, #fecdd3); }
+    .rarity-Secret { border-color: #ec4899; background: linear-gradient(135deg, #1e1b4b, #581c87); color: #fff; }
+
+    @keyframes eggWobble {
+      0% { transform: rotate(0deg) scale(1); }
+      15% { transform: rotate(-18deg) scale(1.06); }
+      30% { transform: rotate(18deg) scale(1.09); }
+      45% { transform: rotate(-22deg) scale(1.13); }
+      60% { transform: rotate(22deg) scale(1.16); }
+      75% { transform: rotate(-14deg) scale(1.2); }
+      90% { transform: rotate(12deg) scale(1.25); }
+      100% { transform: rotate(0deg) scale(1.32); }
+    }
+    .egg-wobble { animation: eggWobble 0.9s ease-in-out forwards; }
+
+    @keyframes popIn {
+      0% { transform: scale(0.2) rotate(-10deg); opacity: 0; }
+      70% { transform: scale(1.12) rotate(3deg); opacity: 1; }
+      100% { transform: scale(1) rotate(0deg); opacity: 1; }
+    }
+    .pop-in { animation: popIn 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) forwards; }
+
+    @keyframes flashScreen {
+      0% { opacity: 0.92; }
+      100% { opacity: 0; }
+    }
+    .hatch-flash { animation: flashScreen 0.55s ease-out forwards; }
+
+    @keyframes rainbowShift {
+      0% { filter: hue-rotate(0deg); }
+      100% { filter: hue-rotate(360deg); }
+    }
+    .rainbow-anim { animation: rainbowShift 2.4s linear infinite; }
+
+    @keyframes floatUp {
+      0% { transform: translate(-50%, 0) scale(0.85); opacity: 1; }
+      100% { transform: translate(-50%, -70px) scale(1.15); opacity: 0; }
+    }
+    .floating-text {
+      position: fixed;
+      pointer-events: none;
+      font-weight: 700;
+      text-shadow: 0 2px 6px rgba(0,0,0,0.75);
+      animation: floatUp 0.92s ease-out forwards;
+      z-index: 40;
+    }
+
+    .custom-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
+    .custom-scroll::-webkit-scrollbar-track { background: rgba(0,0,0,0.06); border-radius: 99px; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: rgba(99, 102, 241, 0.45); border-radius: 99px; }
+
+    #joystick-zone {
+      position: fixed;
+      bottom: 24px;
+      left: 24px;
+      width: 126px;
+      height: 126px;
+      border-radius: 50%;
+      background: rgba(255,255,255,0.22);
+      border: 3px solid rgba(255,255,255,0.5);
+      backdrop-filter: blur(4px);
+      z-index: 30;
+      touch-action: none;
+    }
+    #joystick-knob {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 54px;
+      height: 54px;
+      margin-left: -27px;
+      margin-top: -27px;
+      border-radius: 50%;
+      background: linear-gradient(145deg, #ffffff, #cbd5e1);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.35);
+      pointer-events: none;
+    }
+
+    #spin-wheel {
+      transition: transform 3.8s cubic-bezier(0.17, 0.67, 0.12, 0.99);
+    }
+  </style>
+</head>
+<body>
+  <!-- 3D Oyun Canvas -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Yüzen Sayılar & HP Bar Katmanları -->
+  <div id="floating-layer" class="fixed inset-0 pointer-events-none z-40"></div>
+  <div id="node-hp-layer" class="fixed inset-0 pointer-events-none z-10"></div>
+  <div id="toast-container" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 pointer-events-none items-center"></div>
+
+  <!-- ÜST HUD -->
+  <div class="fixed top-3 left-3 right-3 flex flex-wrap items-start justify-between gap-2 pointer-events-none z-20">
+    <!-- Sol Üst -->
+    <div class="flex flex-wrap items-center gap-2 pointer-events-auto">
+      <div class="hud-pill rounded-full px-3.5 py-1.5 flex items-center gap-2 text-white">
+        <span class="text-xl leading-none">🪙</span>
+        <span id="hud-gold" class="font-bold text-amber-300 text-base sm:text-lg">0</span>
+      </div>
+      <div class="hud-pill rounded-full px-3.5 py-1.5 flex items-center gap-2 text-white">
+        <span class="text-xl leading-none">💎</span>
+        <span id="hud-gems" class="font-bold text-cyan-300 text-base sm:text-lg">0</span>
+      </div>
+      <div class="hud-pill rounded-full px-3 py-1.5 flex items-center gap-2 text-white">
+        <span class="text-xs font-bold bg-indigo-500 px-2 py-0.5 rounded-full">SV <span id="hud-level">1</span></span>
+        <div class="w-16 sm:w-24 h-2.5 bg-slate-700 rounded-full overflow-hidden border border-white/25">
+          <div id="hud-xp-bar" class="h-full bg-gradient-to-r from-emerald-400 to-cyan-400 transition-all duration-300" style="width: 0%"></div>
+        </div>
+      </div>
+      <div class="hud-pill rounded-full px-3 py-1.5 hidden md:flex items-center gap-1.5 text-white text-sm font-semibold">
+        <span>🐾</span>
+        <span id="hud-pets-count">1/3</span>
+      </div>
+      <div id="autosave-badge" class="hud-pill rounded-full px-3 py-1.5 flex items-center gap-1.5 text-emerald-300 text-xs font-bold opacity-90 transition-all duration-300">
+        <span>✓</span><span>Kaydedildi</span>
+      </div>
+    </div>
+
+    <!-- Sağ Üst -->
+    <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 pointer-events-auto">
+      <div class="hud-pill rounded-full px-3 py-1.5 text-white font-bold text-xs sm:text-sm flex items-center gap-1.5">
+        <span id="hud-world-icon">🌳</span><span id="hud-world-name">Ejderha Köyü</span>
+      </div>
+      <button onclick="openModal('daily')" class="pet-btn bg-gradient-to-b from-amber-400 to-orange-500 text-white rounded-2xl px-2.5 py-1.5 text-xs font-bold flex items-center gap-1">
+        <span>🎁</span><span class="hidden sm:inline">Günlük</span>
+      </button>
+      <button onclick="openModal('rebirth')" class="pet-btn bg-gradient-to-b from-fuchsia-500 to-purple-600 text-white rounded-2xl px-2.5 py-1.5 text-xs font-bold flex items-center gap-1">
+        <span>🔄</span><span class="hidden sm:inline">Rebirth</span>
+      </button>
+      <button onclick="openModal('achievements')" class="pet-btn bg-gradient-to-b from-yellow-400 to-amber-500 text-slate-900 rounded-2xl px-2.5 py-1.5 text-xs font-bold flex items-center gap-1">
+        <span>🏆</span><span class="hidden sm:inline">Başarım</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- SOL MENÜ BUTONLARI -->
+  <div class="fixed left-1.5 sm:left-2.5 top-1/2 -translate-y-1/2 flex flex-col gap-1 sm:gap-1.5 z-20 max-h-[68vh] sm:max-h-[82vh] overflow-y-auto custom-scroll pr-1">
+    <button onclick="openModal('inventory')" class="pet-btn bg-gradient-to-b from-sky-400 to-blue-600 text-white rounded-2xl w-12 h-11 sm:w-14 sm:h-12 flex flex-col items-center justify-center text-[9px] font-bold">
+      <span class="text-lg leading-none">🎒</span><span>Envanter</span>
+    </button>
+    <button onclick="openModal('eggs')" class="pet-btn bg-gradient-to-b from-pink-400 to-rose-600 text-white rounded-2xl w-12 h-11 sm:w-14 sm:h-12 flex flex-col items-center justify-center text-[9px] font-bold relative">
+      <span class="text-lg leading-none">🥚</span><span>Yumurta</span>
+      <span id="autohatch-badge" class="hidden absolute -top-1 -right-1 bg-emerald-400 text-slate-900 text-[8px] font-bold px-1 rounded-full border border-white">AUTO</span>
+    </button>
+    <button onclick="openModal('worlds')" class="pet-btn bg-gradient-to-b from-emerald-400 to-green-600 text-white rounded-2xl w-12 h-11 sm:w-14 sm:h-12 flex flex-col items-center justify-center text-[9px] font-bold">
+      <span class="text-lg leading-none">🌍</span><span>Dünyalar</span>
+    </button>
+    <button onclick="openModal('shop')" class="pet-btn bg-gradient-to-b from-amber-400 to-orange-500 text-white rounded-2xl w-12 h-11 sm:w-14 sm:h-12 flex flex-col items-center justify-center text-[9px] font-bold">
+      <span class="text-lg leading-none">🛒</span><span>Mağaza</span>
+    </button>
+    <button onclick="openModal('upgrades')" class="pet-btn bg-gradient-to-b from-violet-400 to-indigo-600 text-white rounded-2xl w-12 h-11 sm:w-14 sm:h-12 flex flex-col items-center justify-center text-[9px] font-bold">
+      <span class="text-lg leading-none">⚡</span><span>Geliştir</span>
+    </button>
+    <button onclick="openModal('quests')" class="pet-btn bg-gradient-to-b from-teal-400 to-cyan-600 text-white rounded-2xl w-12 h-11 sm:w-14 sm:h-12 flex flex-col items-center justify-center text-[9px] font-bold relative">
+      <span class="text-lg leading-none">📜</span><span>Görevler</span>
+      <span id="quest-badge" class="hidden absolute -top-1 -right-1 w-4 h-4 bg-rose-500 rounded-full text-[9px] flex items-center justify-center border border-white">!</span>
+    </button>
+    <button onclick="openModal('index')" class="pet-btn bg-gradient-to-b from-lime-400 to-emerald-600 text-white rounded-2xl w-12 h-11 sm:w-14 sm:h-12 flex flex-col items-center justify-center text-[9px] font-bold">
+      <span class="text-lg leading-none">📖</span><span>Endeks</span>
+    </button>
+    <button onclick="openModal('wheel')" class="pet-btn bg-gradient-to-b from-fuchsia-400 to-pink-600 text-white rounded-2xl w-12 h-11 sm:w-14 sm:h-12 flex flex-col items-center justify-center text-[9px] font-bold relative">
+      <span class="text-lg leading-none">🎡</span><span>Çark</span>
+      <span id="wheel-badge" class="hidden absolute -top-1 -right-1 w-3.5 h-3.5 bg-amber-400 rounded-full border border-white animate-pulse"></span>
+    </button>
+    <button onclick="openModal('settings')" class="pet-btn bg-gradient-to-b from-slate-500 to-slate-700 text-white rounded-2xl w-12 h-11 sm:w-14 sm:h-12 flex flex-col items-center justify-center text-[9px] font-bold">
+      <span class="text-lg leading-none">⚙️</span><span>Ayarlar</span>
+    </button>
+  </div>
+
+  <!-- SAĞ ALT BİNEK, PENALTI & UÇUŞ BUTONLARI -->
+  <div class="fixed bottom-4 right-3 sm:bottom-5 sm:right-5 flex flex-col items-end gap-2 z-30" style="padding-bottom: env(safe-area-inset-bottom, 0px);">
+    <button id="btn-penalty" onclick="openModal('penalty')" class="hidden pet-btn bg-gradient-to-b from-emerald-500 to-green-700 text-white rounded-2xl px-4 py-2.5 font-bold text-xs sm:text-sm flex items-center gap-2 border-2 border-white/50">
+      <span class="text-lg">⚽</span>
+      <span>Penaltı</span>
+    </button>
+    <button id="btn-mount" onclick="toggleMount()" class="pet-btn bg-gradient-to-b from-indigo-500 to-purple-700 text-white rounded-2xl px-4 py-2.5 font-bold text-xs sm:text-sm flex items-center gap-2 border-2 border-white/50">
+      <span class="text-lg">🐉</span>
+      <span id="mount-btn-text">Binek (R)</span>
+    </button>
+    <button id="btn-mobile-jump" class="hidden pet-btn w-16 h-16 rounded-full bg-gradient-to-b from-emerald-400 to-green-600 text-white font-bold text-sm flex flex-col items-center justify-center border-2 border-white/60">
+      <span class="text-2xl leading-none">⬆️</span>
+      <span class="text-[9px]">ZIPLA/UÇ</span>
+    </button>
+  </div>
+
+  <!-- METEOR ETKİNLİĞİ BİLDİRİMİ -->
+  <div id="meteor-banner" class="hidden fixed top-16 left-1/2 -translate-x-1/2 hud-pill text-amber-300 px-4 py-1.5 rounded-full text-xs sm:text-sm font-bold z-20 flex items-center gap-2 animate-bounce">
+    <span>☄️</span><span>Dev Meteor Düştü! Kır ve Elmas Kap!</span>
+  </div>
+
+  <!-- ALT İPUCU -->
+  <div id="world-hint" class="fixed bottom-4 left-1/2 -translate-x-1/2 hud-pill text-white px-4 py-1.5 rounded-full text-xs font-semibold z-20 pointer-events-none hidden sm:flex items-center gap-2">
+    <span>🎮</span>
+    <span>WASD: Hareket • R: Binek/Uçuş • Space: Zıpla/Uç • Fare: Kamera • Tıkla: Saldır</span>
+  </div>
+
+  <!-- YAKINDAKİ YUMURTA BUTONU -->
+  <button id="nearby-egg-btn" onclick="openModal('eggs')" class="hidden fixed bottom-16 left-1/2 -translate-x-1/2 pet-btn bg-gradient-to-b from-pink-500 to-rose-600 text-white px-5 py-2.5 rounded-full font-bold text-sm sm:text-base z-20 flex items-center gap-2">
+    <span>🥚</span><span id="nearby-egg-text">Yumurtayı Aç!</span>
+  </button>
+
+  <!-- MOBİL JOYSTICK -->
+  <div id="mobile-controls" class="hidden">
+    <div id="joystick-zone">
+      <div id="joystick-knob"></div>
+    </div>
+  </div>
+
+  <!-- AKTİF BOOSTLAR -->
+  <div id="active-boosts" class="fixed top-16 right-3 flex flex-col gap-1.5 z-20 pointer-events-none"></div>
+
+  <!-- GENEL MODAL PENCERE -->
+  <div id="modal-overlay" class="hidden fixed inset-0 bg-slate-900/55 backdrop-blur-sm z-40 flex items-center justify-center p-3 sm:p-6">
+    <div class="glass-panel rounded-3xl w-full max-w-4xl max-h-[88vh] flex flex-col overflow-hidden text-slate-800">
+      <div class="flex items-center justify-between px-5 py-3.5 bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 text-white">
+        <h2 id="modal-title" class="text-xl sm:text-2xl font-bold flex items-center gap-2">Başlık</h2>
+        <button onclick="closeModal()" class="pet-btn bg-rose-500 hover:bg-rose-600 text-white w-9 h-9 rounded-full font-bold text-lg flex items-center justify-center">✕</button>
+      </div>
+      <div id="modal-body" class="p-4 sm:p-5 overflow-y-auto custom-scroll flex-1"></div>
+    </div>
+  </div>
+
+  <!-- YUMURTA AÇMA ANİMASYON MODALI -->
+  <div id="hatch-overlay" class="hidden fixed inset-0 bg-slate-950/85 backdrop-blur-md z-50 flex flex-col items-center justify-center p-4">
+    <div id="hatch-flash-layer" class="hidden fixed inset-0 bg-white pointer-events-none z-50"></div>
+    <div id="hatch-stage" class="flex flex-col items-center justify-center gap-5 w-full max-w-3xl relative z-10"></div>
+    <button id="hatch-close-btn" onclick="closeHatchModal()" class="hidden mt-6 pet-btn bg-gradient-to-b from-emerald-400 to-green-600 text-white px-8 py-3 rounded-2xl font-bold text-lg relative z-10">
+      Harika! Devam Et
+    </button>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. SES SİSTEMİ (Web Audio API)
+    // =========================================================================
+    const SoundFX = {
+      ctx: null,
+      muted: false,
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+      },
+      playTone(freq, type = 'sine', dur = 0.12, vol = 0.11, slide = 0) {
+        if (this.muted) return;
+        try {
+          this.init();
+          if (!this.ctx) return;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+          if (slide) osc.frequency.exponentialRampToValueAtTime(Math.max(40, freq + slide), this.ctx.currentTime + dur);
+          gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + dur);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start();
+          osc.stop(this.ctx.currentTime + dur);
+        } catch (e) {}
+      },
+      click() { this.playTone(540, 'triangle', 0.08, 0.08, 120); },
+      coin() {
+        this.playTone(880, 'sine', 0.1, 0.09, 220);
+        setTimeout(() => this.playTone(1320, 'sine', 0.14, 0.07, 180), 50);
+      },
+      gem() {
+        this.playTone(1040, 'triangle', 0.12, 0.1, 300);
+        setTimeout(() => this.playTone(1560, 'sine', 0.18, 0.09, 250), 60);
+      },
+      jump() { this.playTone(280, 'sine', 0.16, 0.1, 260); },
+      mount() { this.playTone(220, 'sawtooth', 0.18, 0.08, 320); },
+      wobble() { this.playTone(210, 'triangle', 0.1, 0.09, 100); },
+      goal() {
+        [523, 659, 784, 1046].forEach((n, i) => setTimeout(() => this.playTone(n, 'triangle', 0.22, 0.12, 30), i * 75));
+      },
+      miss() {
+        this.playTone(220, 'sawtooth', 0.18, 0.09, -80);
+      },
+      bossBreak() {
+        [196, 261, 329, 392, 523, 659].forEach((n, i) => setTimeout(() => this.playTone(n, 'square', 0.25, 0.08, 40), i * 65));
+      },
+      hatch(rarity) {
+        const notes = rarity === 'Secret' ? [523, 659, 784, 1046, 1318, 1568] :
+                      rarity === 'Mythic' ? [440, 554, 659, 880, 1108] :
+                      rarity === 'Legendary' ? [392, 494, 587, 784] : [330, 440, 554];
+        notes.forEach((n, i) => setTimeout(() => this.playTone(n, 'triangle', 0.28, 0.11, 45), i * 85));
+      },
+      rebirth() {
+        [261, 329, 392, 523, 659, 784, 1046].forEach((n, i) => setTimeout(() => this.playTone(n, 'sine', 0.35, 0.11), i * 70));
+      }
+    };
+
+    // =========================================================================
+    // 2. VERİLER: NADİRLİKLER, 9 DÜNYA, EJDERHALAR
+    // =========================================================================
+    const RARITIES = {
+      Common:    { name: 'Yaygın',   color: '#64748b', order: 1, glow: 0x94a3b8 },
+      Rare:      { name: 'Nadir',    color: '#0284c7', order: 2, glow: 0x38bdf8 },
+      Epic:      { name: 'Epik',     color: '#9333ea', order: 3, glow: 0xa855f7 },
+      Legendary: { name: 'Efsanevi', color: '#d97706', order: 4, glow: 0xf59e0b },
+      Mythic:    { name: 'Mitik',    color: '#e11d48', order: 5, glow: 0xf43f5e },
+      Secret:    { name: 'Gizli',    color: '#db2777', order: 6, glow: 0xff00ff }
+    };
+
+    const WORLDS = [
+      {
+        id: 'village', name: 'Ejderha Köyü', icon: '🌳', cost: 0,
+        eggs: [{ name: 'Köy Yumurtası', cost: 75, color: 0x4ade80, poolFilter: 'basic' }],
+        groundColor: 0x4ade80, skyTop: 0x38bdf8, fogColor: 0xbae6fd, pathColor: 0xfde68a,
+        nodeGoldBase: 14, nodeGemChance: 0.25, propType: 'tree'
+      },
+      {
+        id: 'storm', name: 'Fırtına Denizi', icon: '🌊', cost: 1200,
+        eggs: [
+          { name: 'Gelgit Yumurtası', cost: 320, color: 0x06b6d4, poolFilter: 'low' },
+          { name: 'Fırtına Yumurtası', cost: 850, color: 0x2563eb, poolFilter: 'high' }
+        ],
+        groundColor: 0x0c4a6e, skyTop: 0x082f49, fogColor: 0x0369a1, pathColor: 0x38bdf8,
+        nodeGoldBase: 42, nodeGemChance: 0.30, propType: 'storm'
+      },
+      {
+        id: 'lava', name: 'Lav Krallığı', icon: '🌋', cost: 5500,
+        eggs: [{ name: 'Lav Yumurtası', cost: 1900, color: 0xf97316, poolFilter: 'all' }],
+        groundColor: 0x292524, skyTop: 0x7c2d12, fogColor: 0x451a03, pathColor: 0xea580c,
+        nodeGoldBase: 115, nodeGemChance: 0.32, propType: 'lava'
+      },
+      {
+        id: 'gulmez', name: 'Gülmez World', icon: '⚽', cost: 22000,
+        eggs: [
+          { name: 'Saha Yumurtası', cost: 5200, color: 0x22c55e, poolFilter: 'low' },
+          { name: 'Şampiyonlar Yumurtası', cost: 13500, color: 0xfacc15, poolFilter: 'high' }
+        ],
+        groundColor: 0x16a34a, skyTop: 0x0284c7, fogColor: 0x7dd3fc, pathColor: 0xffffff,
+        nodeGoldBase: 300, nodeGemChance: 0.36, propType: 'stadium'
+      },
+      {
+        id: 'ice', name: 'Buz Krallığı', icon: '❄️', cost: 68000,
+        eggs: [{ name: 'Buz Yumurtası', cost: 24000, color: 0x38bdf8, poolFilter: 'all' }],
+        groundColor: 0xe0f2fe, skyTop: 0x0ea5e9, fogColor: 0xbae6fd, pathColor: 0x7dd3fc,
+        nodeGoldBase: 740, nodeGemChance: 0.38, propType: 'ice'
+      },
+      {
+        id: 'ozek', name: 'Özek World', icon: '🌸', cost: 190000,
+        eggs: [
+          { name: 'Berat Özek Egg', cost: 48000, color: 0xf472b6, poolFilter: 'berat_egg' },
+          { name: 'Mehmet Özek Egg', cost: 145000, color: 0x111827, poolFilter: 'mehmet_egg' }
+        ],
+        groundColor: 0xfce7f3, skyTop: 0xfbcfe8, fogColor: 0xfdf2f8, pathColor: 0xfde68a,
+        nodeGoldBase: 1850, nodeGemChance: 0.44, propType: 'sakura'
+      },
+      {
+        id: 'sky', name: 'Gökyüzü Adaları', icon: '☁️', cost: 480000,
+        eggs: [{ name: 'Gökyüzü Yumurtası', cost: 180000, color: 0xfde047, poolFilter: 'all' }],
+        groundColor: 0xfef9c3, skyTop: 0x60a5fa, fogColor: 0xe0f2fe, pathColor: 0xfbbf24,
+        nodeGoldBase: 4200, nodeGemChance: 0.46, propType: 'sky'
+      },
+      {
+        id: 'dark', name: 'Karanlık Boyut', icon: '🔮', cost: 1400000,
+        eggs: [{ name: 'Gölge Yumurtası', cost: 420000, color: 0x9333ea, poolFilter: 'all' }],
+        groundColor: 0x1e1b4b, skyTop: 0x09090b, fogColor: 0x2e1065, pathColor: 0x6d28d9,
+        nodeGoldBase: 10500, nodeGemChance: 0.50, propType: 'dark'
+      },
+      {
+        id: 'galaxy', name: 'Galaksi Dünyası', icon: '🌌', cost: 4200000,
+        eggs: [{ name: 'Galaksi Yumurtası', cost: 1100000, color: 0xec4899, poolFilter: 'all' }],
+        groundColor: 0x0f172a, skyTop: 0x020617, fogColor: 0x312e81, pathColor: 0xdb2777,
+        nodeGoldBase: 28000, nodeGemChance: 0.58, propType: 'galaxy'
+      }
+    ];
+
+    const DRAGONS = [
+      // 1. Ejderha Köyü
+      { id: 'baby',        name: 'Baby Dragon',         world: 'village', rarity: 'Common',    power: 6,      color: 0x4ade80, accent: 0xfef08a, chance: 42,  emoji: '🐲' },
+      { id: 'forest',      name: 'Forest Dragon',       world: 'village', rarity: 'Common',    power: 10,     color: 0x16a34a, accent: 0x86efac, chance: 28,  emoji: '🌿' },
+      { id: 'emerald',     name: 'Emerald Dragon',      world: 'village', rarity: 'Rare',      power: 18,     color: 0x10b981, accent: 0xa7f3d0, chance: 18,  emoji: '💚' },
+      { id: 'spark',       name: 'Spark Dragon',        world: 'village', rarity: 'Epic',      power: 36,     color: 0xfacc15, accent: 0x38bdf8, chance: 8.5, emoji: '✨' },
+      { id: 'golden',      name: 'Golden Dragon',       world: 'village', rarity: 'Legendary', power: 82,     color: 0xf59e0b, accent: 0xfef08a, chance: 3,   emoji: '👑' },
+      { id: 'secret_v',    name: 'Secret Dragon',       world: 'village', rarity: 'Secret',    power: 450,    color: 0xec4899, accent: 0x38bdf8, chance: 0.5, emoji: '🌟' },
+
+      // 2. Fırtına Denizi
+      { id: 'wave_drake',  name: 'Wave Drake',          world: 'storm',   rarity: 'Common',    power: 28,     color: 0x0ea5e9, accent: 0x7dd3fc, chance: 38,  emoji: '🌊' },
+      { id: 'spark_eel',   name: 'Spark Eel Dragon',    world: 'storm',   rarity: 'Rare',      power: 52,     color: 0x2563eb, accent: 0xfde047, chance: 28,  emoji: '⚡' },
+      { id: 'coral_wyrm',  name: 'Coral Wyrm',          world: 'storm',   rarity: 'Epic',      power: 105,    color: 0x06b6d4, accent: 0xf472b6, chance: 19,  emoji: '🪸' },
+      { id: 'storm_lev',   name: 'Storm Leviathan',     world: 'storm',   rarity: 'Legendary', power: 215,    color: 0x1e40af, accent: 0x22d3ee, chance: 10,  emoji: '🌩️' },
+      { id: 'deniz_simsek',name: 'Deniz Şimşek Dragon', world: 'storm',   rarity: 'Mythic',    power: 520,    color: 0x0284c7, accent: 0xfef08a, chance: 5,   emoji: '⛈️' },
+
+      // 3. Lav Krallığı
+      { id: 'ember',       name: 'Ember Dragon',        world: 'lava',    rarity: 'Common',    power: 75,     color: 0xfb923c, accent: 0xfde047, chance: 40,  emoji: '🔥' },
+      { id: 'fire',        name: 'Fire Dragon',         world: 'lava',    rarity: 'Rare',      power: 135,    color: 0xef4444, accent: 0xf97316, chance: 30,  emoji: '🌋' },
+      { id: 'magma',       name: 'Magma Dragon',        world: 'lava',    rarity: 'Epic',      power: 260,    color: 0x991b1b, accent: 0xfb923c, chance: 18,  emoji: '☄️' },
+      { id: 'obsidian',    name: 'Obsidian Dragon',     world: 'lava',    rarity: 'Legendary', power: 540,    color: 0x292524, accent: 0xf43f5e, chance: 9,   emoji: '🖤' },
+      { id: 'phoenix',     name: 'Phoenix Dragon',      world: 'lava',    rarity: 'Mythic',    power: 1200,   color: 0xf97316, accent: 0xfef08a, chance: 3,   emoji: '🦅' },
+
+      // 4. Gülmez World
+      { id: 'striker',     name: 'Striker Drake',       world: 'gulmez',  rarity: 'Common',    power: 180,    color: 0x22c55e, accent: 0xffffff, chance: 38,  emoji: '⚽' },
+      { id: 'keeper',      name: 'Goalkeeper Wyrm',     world: 'gulmez',  rarity: 'Rare',      power: 340,    color: 0x0ea5e9, accent: 0xfef08a, chance: 28,  emoji: '🧤' },
+      { id: 'captain',     name: 'Captain Dragon',      world: 'gulmez',  rarity: 'Epic',      power: 680,    color: 0x16a34a, accent: 0xfacc15, chance: 19,  emoji: '🏅' },
+      { id: 'golden_boot', name: 'Golden Boot Dragon',  world: 'gulmez',  rarity: 'Legendary', power: 1450,   color: 0xf59e0b, accent: 0xffffff, chance: 10,  emoji: '👟' },
+      { id: 'apo_dragon',  name: 'Apo Dragon',          world: 'gulmez',  rarity: 'Secret',    power: 3800,   color: 0xfacc15, accent: 0x16a34a, chance: 5,   emoji: '🏆' },
+
+      // 5. Buz Krallığı
+      { id: 'frost',       name: 'Frost Dragon',        world: 'ice',     rarity: 'Common',    power: 460,    color: 0xbae6fd, accent: 0xffffff, chance: 40,  emoji: '🧊' },
+      { id: 'ice',         name: 'Ice Dragon',          world: 'ice',     rarity: 'Rare',      power: 880,    color: 0x38bdf8, accent: 0xe0f2fe, chance: 30,  emoji: '❄️' },
+      { id: 'crystal',     name: 'Crystal Dragon',      world: 'ice',     rarity: 'Epic',      power: 1650,   color: 0x67e8f9, accent: 0xa5f3fc, chance: 18,  emoji: '💎' },
+      { id: 'blizzard',    name: 'Blizzard Dragon',     world: 'ice',     rarity: 'Legendary', power: 3400,   color: 0x0284c7, accent: 0xf0f9ff, chance: 9,   emoji: '🌨️' },
+      { id: 'glacier',     name: 'Glacier Hydra',       world: 'ice',     rarity: 'Mythic',    power: 7200,   color: 0x0ea5e9, accent: 0xc084fc, chance: 3,   emoji: '🐉' },
+
+      // 6. Özek World
+      { id: 'petal',       name: 'Petal Dragon',        world: 'ozek',    rarity: 'Common',    power: 1150,   color: 0xf472b6, accent: 0xffffff, chance: 34,  emoji: '🌸' },
+      { id: 'lantern',     name: 'Spirit Lantern Drake',world: 'ozek',    rarity: 'Rare',      power: 2200,   color: 0xfb7185, accent: 0xfde047, chance: 26,  emoji: '🏮' },
+      { id: 'torii',       name: 'Torii Guardian',      world: 'ozek',    rarity: 'Epic',      power: 4400,   color: 0xe11d48, accent: 0xfef08a, chance: 19,  emoji: '⛩️' },
+      { id: 'halo',        name: 'Cennet Meleği',       world: 'ozek',    rarity: 'Legendary', power: 9200,   color: 0xfef08a, accent: 0xffffff, chance: 12,  emoji: '😇' },
+      { id: 'berat_ozek',  name: 'Berat Özek Dragon',   world: 'ozek',    rarity: 'Mythic',    power: 24000,  color: 0xf472b6, accent: 0xfde047, chance: 7.5, emoji: '👑' },
+      { id: 'mehmet_drg',  name: 'Mehmet Dragon',       world: 'ozek',    rarity: 'Secret',    power: 68000,  color: 0x111827, accent: 0xffffff, chance: 1.5, emoji: '🐼' },
+
+      // 7. Gökyüzü Adaları
+      { id: 'cloud',       name: 'Cloud Dragon',        world: 'sky',     rarity: 'Common',    power: 2800,   color: 0xf8fafc, accent: 0xbae6fd, chance: 38,  emoji: '☁️' },
+      { id: 'lightning',   name: 'Lightning Dragon',    world: 'sky',     rarity: 'Rare',      power: 5400,   color: 0xfacc15, accent: 0xffffff, chance: 30,  emoji: '⚡' },
+      { id: 'thunder',     name: 'Thunder Dragon',      world: 'sky',     rarity: 'Epic',      power: 10500,  color: 0x3b82f6, accent: 0xfde047, chance: 19,  emoji: '🌩️' },
+      { id: 'solar',       name: 'Solar Dragon',        world: 'sky',     rarity: 'Legendary', power: 22500,  color: 0xfbbf24, accent: 0xf97316, chance: 9,   emoji: '☀️' },
+      { id: 'rainbow',     name: 'Rainbow Dragon',      world: 'sky',     rarity: 'Mythic',    power: 49000,  color: 0xec4899, accent: 0x4ade80, chance: 3.5, emoji: '🌈' },
+      { id: 'angelic',     name: 'Seraph Dragon',       world: 'sky',     rarity: 'Secret',    power: 120000, color: 0xfef08a, accent: 0xffffff, chance: 0.5, emoji: '🪽' },
+
+      // 8. Karanlık Boyut
+      { id: 'shadow',      name: 'Shadow Dragon',       world: 'dark',    rarity: 'Common',    power: 7500,   color: 0x4c1d95, accent: 0xc084fc, chance: 38,  emoji: '🌑' },
+      { id: 'amethyst',    name: 'Amethyst Dragon',     world: 'dark',    rarity: 'Rare',      power: 15000,  color: 0xa855f7, accent: 0xf0abfc, chance: 30,  emoji: '💜' },
+      { id: 'void',        name: 'Void Dragon',         world: 'dark',    rarity: 'Epic',      power: 29000,  color: 0x1e1b4b, accent: 0x818cf8, chance: 19,  emoji: '🕳️' },
+      { id: 'eclipse',     name: 'Eclipse Dragon',      world: 'dark',    rarity: 'Legendary', power: 62000,  color: 0x312e81, accent: 0xf43f5e, chance: 9.5, emoji: '🌘' },
+      { id: 'hydra',       name: 'Nightmare Hydra',     world: 'dark',    rarity: 'Mythic',    power: 145000, color: 0x701a75, accent: 0x22d3ee, chance: 3.5, emoji: '👾' },
+
+      // 9. Galaksi Dünyası
+      { id: 'starlight',   name: 'Starlight Dragon',    world: 'galaxy',  rarity: 'Common',    power: 22000,  color: 0x818cf8, accent: 0xfef08a, chance: 36,  emoji: '⭐' },
+      { id: 'nebula',      name: 'Nebula Dragon',       world: 'galaxy',  rarity: 'Rare',      power: 44000,  color: 0xc026d3, accent: 0x38bdf8, chance: 28,  emoji: '🌠' },
+      { id: 'astral',      name: 'Astral Dragon',       world: 'galaxy',  rarity: 'Epic',      power: 88000,  color: 0x06b6d4, accent: 0xf472b6, chance: 20,  emoji: '🔮' },
+      { id: 'nova',        name: 'Nova Dragon',         world: 'galaxy',  rarity: 'Legendary', power: 190000, color: 0xf43f5e, accent: 0xfde047, chance: 11,  emoji: '💥' },
+      { id: 'galaxy',      name: 'Galaxy Dragon',       world: 'galaxy',  rarity: 'Mythic',    power: 420000, color: 0x4f46e5, accent: 0xec4899, chance: 4.2, emoji: '🌌' },
+      { id: 'eternity',    name: 'Eternity Dragon',     world: 'galaxy',  rarity: 'Secret',    power: 1200000,color: 0x0f172a, accent: 0x38bdf8, chance: 0.8, emoji: '♾️' }
+    ];
+
+    const DAILY_REWARDS = [
+      { day: 1, gold: 250, gems: 15, label: '250 Altın + 15 Elmas' },
+      { day: 2, gold: 750, gems: 30, label: '750 Altın + 30 Elmas' },
+      { day: 3, gold: 2000, gems: 50, label: '2K Altın + 50 Elmas' },
+      { day: 4, gold: 6000, gems: 80, label: '6K Altın + 80 Elmas' },
+      { day: 5, gold: 15000, gems: 120, label: '15K Altın + 120 Elmas' },
+      { day: 6, gold: 40000, gems: 200, label: '40K Altın + 200 Elmas' },
+      { day: 7, gold: 100000, gems: 500, label: '100K Altın + 500 Elmas' }
+    ];
+
+    const QUEST_DEFS = [
+      { id: 'q_break10',  title: '10 Nesne Kır',          type: 'breaks',   target: 10,  rewardGold: 250,   rewardGems: 20 },
+      { id: 'q_hatch3',   title: '3 Yumurta Aç',          type: 'hatches',  target: 3,   rewardGold: 400,   rewardGems: 35 },
+      { id: 'q_storm',    title: 'Fırtına Denizini Aç',   type: 'worlds',   target: 2,   rewardGold: 800,   rewardGems: 50 },
+      { id: 'q_gulmez',   title: 'Gülmez World Aç',       type: 'worlds',   target: 4,   rewardGold: 4000,  rewardGems: 100 },
+      { id: 'q_break50',  title: '50 Nesne Kır',          type: 'breaks',   target: 50,  rewardGold: 2800,  rewardGems: 100 },
+      { id: 'q_ozek',     title: 'Özek World Aç',         type: 'worlds',   target: 6,   rewardGold: 25000, rewardGems: 200 },
+      { id: 'q_merge1',   title: '1 Ejderha Birleştir',   type: 'merges',   target: 1,   rewardGold: 3500,  rewardGems: 120 },
+      { id: 'q_rebirth1', title: '1 Kez Rebirth Yap',     type: 'rebirths', target: 1,   rewardGold: 18000, rewardGems: 300 }
+    ];
+
+    const ACHIEVEMENTS = [
+      { id: 'a_first_break', title: 'İlk Hazinen',     desc: 'İlk altın/elmas nesneni kır',     icon: '🪙', gems: 15,  check: s => s.stats.breaks >= 1 },
+      { id: 'a_hatch5',      title: 'Yumurta Avcısı',  desc: '5 yumurta aç',                    icon: '🥚', gems: 30,  check: s => s.stats.hatches >= 5 },
+      { id: 'a_hatch25',     title: 'Ejderha Ustası',  desc: '25 yumurta aç',                   icon: '🐉', gems: 100, check: s => s.stats.hatches >= 25 },
+      { id: 'a_rare',        title: 'Şanslı Gün',      desc: 'Efsanevi+ bir ejderha çıkar',     icon: '👑', gems: 120, check: s => s.pets.some(p => ['Legendary','Mythic','Secret'].includes(getDragonDef(p.dragonId).rarity)) },
+      { id: 'a_shiny',       title: 'Parlak Koleksiyon',desc: 'Bir Shiny ejderha oluştur',      icon: '✨', gems: 75,  check: s => s.pets.some(p => p.variant === 'Shiny' || p.variant === 'Rainbow') },
+      { id: 'a_worlds4',     title: 'Kaşif',           desc: '4 dünyanın kilidini aç',          icon: '🌍', gems: 110, check: s => s.unlockedWorlds.length >= 4 },
+      { id: 'a_rebirth',     title: 'Yeniden Doğuş',   desc: 'İlk Rebirth\'ünü gerçekleştir',   icon: '🔄', gems: 200, check: s => s.rebirths >= 1 }
+    ];
+
+    const WHEEL_PRIZES = [
+      { label: '500 Altın',  color: '#f59e0b', type: 'gold',   val: 500 },
+      { label: '25 Elmas',   color: '#06b6d4', type: 'gems',   val: 25 },
+      { label: '2x Altın',   color: '#10b981', type: 'coin2x', val: 180 },
+      { label: '1.5K Altın', color: '#eab308', type: 'gold',   val: 1500 },
+      { label: '2x Şans',    color: '#ec4899', type: 'luck2x', val: 180 },
+      { label: '60 Elmas',   color: '#6366f1', type: 'gems',   val: 60 }
+    ];
+
+    // =========================================================================
+    // 3. OYUN DURUMU VE KAYIT SİSTEMİ (SIFIRLAMA HATASI ÇÖZÜLDÜ)
+    // =========================================================================
+    const SAVE_KEY = 'dragon_sim_3d_save_v4';
+    let isResetting = false;
+
+    const DEFAULT_STATE = {
+      gold: 150,
+      gems: 45,
+      level: 1,
+      xp: 0,
+      xpNeeded: 50,
+      rebirths: 0,
+      currentWorld: 'village',
+      unlockedWorlds: ['village'],
+      pets: [],
+      discoveredIds: ['baby'],
+      upgrades: { speed: 0, petSlots: 0, coinMult: 0, gemLuck: 0, hatchSpeed: 0 },
+      boosts: { coin2x: 0, luck2x: 0 },
+      daily: { streak: 0, lastClaim: '' },
+      lastSpinTime: 0,
+      autoHatch: false,
+      autoSellCommon: false,
+      autoSellRare: false,
+      claimedQuests: [],
+      claimedAchievements: [],
+      stats: { breaks: 0, hatches: 0, merges: 0, goals: 0 },
+      settings: {
+        muted: false,
+        mobileControls: ('ontouchstart' in window) || navigator.maxTouchPoints > 0,
+        sensitivity: 1.0,
+        highQuality: true
+      }
+    };
+
+    let state = JSON.parse(JSON.stringify(DEFAULT_STATE));
+    let uidCounter = 1;
+    let isHatching = false;
+    let isMounted = false;
+    let isSpinning = false;
+    let wheelAngle = 0;
+    let penaltyBusy = false;
+
+    function getDragonDef(id) { return DRAGONS.find(d => d.id === id) || DRAGONS[0]; }
+    function getWorldDef(id) { return WORLDS.find(w => w.id === id) || WORLDS[0]; }
+    function getMaxPetSlots() { return 3 + state.upgrades.petSlots + Math.min(state.rebirths, 5); }
+    function getIndexBonus() { return 1 + (state.discoveredIds.length / DRAGONS.length) * 0.75; }
+
+    function getPetPower(pet) {
+      const def = getDragonDef(pet.dragonId);
+      const varMult = pet.variant === 'Rainbow' ? 4 : pet.variant === 'Shiny' ? 2 : 1;
+      return Math.floor(def.power * varMult * getIndexBonus());
+    }
+
+    function getTotalEquippedPower() {
+      let total = 0;
+      state.pets.forEach(p => { if (p.equipped) total += getPetPower(p); });
+      return Math.max(6, total);
+    }
+
+    function getCoinMultiplier() {
+      return (1 + state.upgrades.coinMult * 0.35 + state.rebirths * 1.5) * (state.boosts.coin2x > 0 ? 2 : 1);
+    }
+
+    function getRebirthCost() { return Math.floor(15000 * Math.pow(3.2, state.rebirths)); }
+
+    function formatNum(n) {
+      n = Math.floor(n);
+      if (n >= 1e9) return (n / 1e9).toFixed(2) + 'B';
+      if (n >= 1e6) return (n / 1e6).toFixed(2) + 'M';
+      if (n >= 1e3) return (n / 1e3).toFixed(1) + 'K';
+      return n.toLocaleString('tr-TR');
+    }
+
+    function discoverDragon(id) {
+      if (!state.discoveredIds.includes(id)) state.discoveredIds.push(id);
+    }
+
+    function addPet(dragonId, variant = 'Normal', autoEquipIfSlot = true) {
+      discoverDragon(dragonId);
+      const equippedCount = state.pets.filter(p => p.equipped).length;
+      const pet = {
+        uid: 'p_' + Date.now() + '_' + (uidCounter++),
+        dragonId,
+        variant,
+        locked: false,
+        equipped: autoEquipIfSlot && equippedCount < getMaxPetSlots()
+      };
+      state.pets.push(pet);
+      return pet;
+    }
+
+    let saveFlashTimer = null;
+    function saveGame(showBadge = true) {
+      if (isResetting) return;
+      try {
+        localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+        if (showBadge) {
+          const badge = document.getElementById('autosave-badge');
+          if (badge) {
+            badge.classList.add('scale-105', 'bg-emerald-700/80');
+            clearTimeout(saveFlashTimer);
+            saveFlashTimer = setTimeout(() => badge.classList.remove('scale-105', 'bg-emerald-700/80'), 900);
+          }
+        }
+      } catch (e) {}
+    }
+
+    function resetGameData() {
+      if (!confirm('Tüm ilerlemen silinecek. Emin misin?')) return;
+      isResetting = true;
+      [
+        'dragon_sim_3d_save_v4',
+        'dragon_sim_3d_save_v3',
+        'dragon_sim_3d_save_v2',
+        'dragon_sim_3d_save_v1'
+      ].forEach(k => localStorage.removeItem(k));
+      location.reload();
+    }
+
+    function hydrateState(parsed) {
+      state = Object.assign(JSON.parse(JSON.stringify(DEFAULT_STATE)), parsed);
+      state.upgrades = Object.assign({}, DEFAULT_STATE.upgrades, parsed.upgrades || {});
+      state.boosts = Object.assign({}, DEFAULT_STATE.boosts, parsed.boosts || {});
+      state.daily = Object.assign({}, DEFAULT_STATE.daily, parsed.daily || {});
+      state.stats = Object.assign({}, DEFAULT_STATE.stats, parsed.stats || {});
+      if (typeof state.stats.goals !== 'number') state.stats.goals = 0;
+      state.settings = Object.assign({}, DEFAULT_STATE.settings, parsed.settings || {});
+      if (!Array.isArray(state.discoveredIds)) state.discoveredIds = ['baby'];
+      if (!Array.isArray(state.unlockedWorlds) || state.unlockedWorlds.length === 0) state.unlockedWorlds = ['village'];
+      if (!WORLDS.some(w => w.id === state.currentWorld)) state.currentWorld = 'village';
+      state.pets.forEach(p => {
+        delete p.level;
+        delete p.xp;
+        delete p.enchant;
+        if (typeof p.locked !== 'boolean') p.locked = false;
+        discoverDragon(p.dragonId);
+      });
+      SoundFX.muted = state.settings.muted;
+    }
+
+    function loadGame() {
+      try {
+        const raw = localStorage.getItem(SAVE_KEY) ||
+                    localStorage.getItem('dragon_sim_3d_save_v3') ||
+                    localStorage.getItem('dragon_sim_3d_save_v2') ||
+                    localStorage.getItem('dragon_sim_3d_save_v1');
+        if (raw) hydrateState(JSON.parse(raw));
+      } catch (e) {}
+      if (!state.pets || state.pets.length === 0) addPet('baby', 'Normal', true);
+    }
+
+    function getSaveCode() {
+      try {
+        return btoa(unescape(encodeURIComponent(JSON.stringify(state))));
+      } catch (e) {
+        return '';
+      }
+    }
+
+    function copySaveCode() {
+      const code = getSaveCode();
+      const box = document.getElementById('save-code-box');
+      if (box) {
+        box.value = code;
+        box.select();
+        box.setSelectionRange(0, 99999);
+        try {
+          document.execCommand('copy');
+          toast('✓ Kayıt kodu kopyalandı! Güvenli bir yere yapıştır.', 'bg-emerald-600');
+        } catch (e) {
+          toast('Kodu kutudan elle kopyalayabilirsin.', 'bg-amber-600');
+        }
+      }
+    }
+
+    function importSaveCode() {
+      const box = document.getElementById('save-code-box');
+      if (!box || !box.value.trim()) {
+        toast('Lütfen önce bir kayıt kodu yapıştır!', 'bg-rose-600');
+        return;
+      }
+      try {
+        const json = decodeURIComponent(escape(atob(box.value.trim())));
+        const parsed = JSON.parse(json);
+        if (typeof parsed !== 'object' || !parsed) throw new Error('Geçersiz');
+        hydrateState(parsed);
+        saveGame(true);
+        loadWorld3D(state.currentWorld);
+        syncPetMeshes();
+        updateHUD();
+        applyMobileVisibility();
+        closeModal();
+        toast('✓ Kayıt kodu başarıyla yüklendi!', 'bg-emerald-600');
+      } catch (e) {
+        toast('Hatalı veya bozuk kayıt kodu!', 'bg-rose-600');
+      }
+    }
+
+    function downloadJsonBackup() {
+      try {
+        const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `dragon_simulator_yedek_${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        toast('💾 .json yedek indirildi!', 'bg-emerald-600');
+      } catch (e) {
+        toast('Yedek indirilemedi.', 'bg-rose-600');
+      }
+    }
+
+    function uploadJsonBackup(inputEl) {
+      const file = inputEl.files && inputEl.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(ev) {
+        try {
+          const parsed = JSON.parse(ev.target.result);
+          hydrateState(parsed);
+          saveGame(true);
+          loadWorld3D(state.currentWorld);
+          syncPetMeshes();
+          updateHUD();
+          applyMobileVisibility();
+          closeModal();
+          toast('✓ .json yedekten başarıyla yüklendi!', 'bg-emerald-600');
+        } catch (e) {
+          toast('Geçersiz .json dosyası!', 'bg-rose-600');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function toast(msg, color = 'bg-slate-900/90') {
+      const el = document.createElement('div');
+      el.className = `${color} text-white px-4 py-2 rounded-full font-bold text-sm shadow-xl border border-white/30 pop-in`;
+      el.textContent = msg;
+      document.getElementById('toast-container').appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity 0.3s'; setTimeout(() => el.remove(), 300); }, 2300);
+    }
+
+    function spawnFloatingText(text, worldPos, color = '#fde047') {
+      const v = worldPos.clone().project(camera);
+      if (v.z > 1) return;
+      const x = (v.x * 0.5 + 0.5) * window.innerWidth;
+      const y = (-v.y * 0.5 + 0.5) * window.innerHeight;
+      const el = document.createElement('div');
+      el.className = 'floating-text text-lg sm:text-xl';
+      el.style.left = x + 'px';
+      el.style.top = y + 'px';
+      el.style.color = color;
+      el.textContent = text;
+      document.getElementById('floating-layer').appendChild(el);
+      setTimeout(() => el.remove(), 920);
+    }
+
+    // =========================================================================
+    // 4. THREE.JS 3D SAHNE, 9 DÜNYA, BİNEK, BOSS SANDIK, METEOR, MERMİLER
+    // =========================================================================
+    let scene, camera, renderer, clock;
+    let worldGroup, nodeGroup, petGroup, particleGroup, ambientGroup, projectileGroup;
+    let playerMesh, playerLeftLeg, playerRightLeg, playerCape, mountMeshGroup = null;
+    let playerPos = new THREE.Vector3(0, 0, 10);
+    let playerVelY = 0;
+    let playerGrounded = true;
+    let playerYaw = Math.PI;
+    let camYaw = 0, camPitch = 0.42, camDist = 14;
+    let shakeIntensity = 0;
+    let keys = {};
+    let joyVec = { x: 0, y: 0 };
+    let isDragging = false, lastMouseX = 0, lastMouseY = 0;
+    let mobileJumpHeld = false;
+    let nodes = [];
+    let petMeshes = new Map();
+    let eggPedestal = null;
+    let particles = [];
+    let projectiles = [];
+    let projTimer = 0;
+    let raycaster = new THREE.Raycaster();
+    let pointer = new THREE.Vector2();
+    let activeTargetNode = null;
+    let bossRespawnTimer = 0;
+    let meteorTimer = 55;
+    let lightningFlashTimer = 0;
+
+    function disposeGroup(group) {
+      while (group.children.length > 0) {
+        const obj = group.children[0];
+        group.remove(obj);
+        obj.traverse(child => {
+          if (child.geometry) child.geometry.dispose();
+          if (child.material) {
+            if (Array.isArray(child.material)) child.material.forEach(m => m.dispose());
+            else child.material.dispose();
+          }
+        });
+      }
+    }
+
+    function init3D() {
+      const canvas = document.getElementById('game-canvas');
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(state.settings.highQuality ? Math.min(window.devicePixelRatio, 2) : 1);
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = state.settings.highQuality;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+      scene = new THREE.Scene();
+      clock = new THREE.Clock();
+      camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 240);
+
+      const hemi = new THREE.HemisphereLight(0xffffff, 0x444466, 0.95);
+      hemi.position.set(0, 50, 0);
+      scene.add(hemi);
+
+      const dir = new THREE.DirectionalLight(0xffffff, 1.2);
+      dir.position.set(24, 42, 22);
+      dir.castShadow = true;
+      dir.shadow.mapSize.width = 1024;
+      dir.shadow.mapSize.height = 1024;
+      const d = 38;
+      dir.shadow.camera.left = -d; dir.shadow.camera.right = d;
+      dir.shadow.camera.top = d; dir.shadow.camera.bottom = -d;
+      scene.add(dir);
+
+      worldGroup = new THREE.Group();
+      nodeGroup = new THREE.Group();
+      petGroup = new THREE.Group();
+      particleGroup = new THREE.Group();
+      ambientGroup = new THREE.Group();
+      projectileGroup = new THREE.Group();
+      scene.add(worldGroup, nodeGroup, petGroup, particleGroup, ambientGroup, projectileGroup);
+
+      buildPlayer();
+      loadWorld3D(state.currentWorld);
+      syncPetMeshes();
+      setupInputListeners();
+      window.addEventListener('resize', onWindowResize);
+    }
+
+    function onWindowResize() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    function buildPlayer() {
+      playerMesh = new THREE.Group();
+      const bodyMat = new THREE.MeshStandardMaterial({ color: 0x3b82f6, roughness: 0.4 });
+      const skinMat = new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.45 });
+      const hatMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.35 });
+      const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b });
+
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.92, 1.05, 0.56), bodyMat);
+      body.position.y = 1.05; body.castShadow = true; playerMesh.add(body);
+
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.86, 0.86), skinMat);
+      head.position.y = 2.04; head.castShadow = true; playerMesh.add(head);
+
+      const eyeGeo = new THREE.BoxGeometry(0.14, 0.18, 0.08);
+      const eyeL = new THREE.Mesh(eyeGeo, darkMat); eyeL.position.set(-0.2, 2.08, 0.44);
+      const eyeR = new THREE.Mesh(eyeGeo, darkMat); eyeR.position.set(0.2, 2.08, 0.44);
+      playerMesh.add(eyeL, eyeR);
+
+      const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 0.12, 18), hatMat);
+      hatBrim.position.y = 2.48;
+      const hatTop = new THREE.Mesh(new THREE.ConeGeometry(0.48, 0.75, 18), hatMat);
+      hatTop.position.y = 2.88;
+      playerMesh.add(hatBrim, hatTop);
+
+      playerCape = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.96, 0.08), new THREE.MeshStandardMaterial({ color: 0xf43f5e, roughness: 0.55 }));
+      playerCape.position.set(0, 1.05, -0.35);
+      playerMesh.add(playerCape);
+
+      const legGeo = new THREE.BoxGeometry(0.32, 0.56, 0.34);
+      playerLeftLeg = new THREE.Mesh(legGeo, darkMat); playerLeftLeg.position.set(-0.22, 0.28, 0);
+      playerRightLeg = new THREE.Mesh(legGeo, darkMat); playerRightLeg.position.set(0.22, 0.28, 0);
+      playerMesh.add(playerLeftLeg, playerRightLeg);
+
+      mountMeshGroup = new THREE.Group();
+      playerMesh.add(mountMeshGroup);
+
+      playerMesh.position.copy(playerPos);
+      scene.add(playerMesh);
+    }
+
+    function toggleMount() {
+      isMounted = !isMounted;
+      SoundFX.mount();
+      disposeGroup(mountMeshGroup);
+      if (isMounted) {
+        const bestPet = [...state.pets].sort((a, b) => getPetPower(b) - getPetPower(a))[0];
+        const def = getDragonDef(bestPet ? bestPet.dragonId : 'baby');
+        const mountData = createDragonMesh(def, bestPet ? bestPet.variant : 'Normal');
+        mountData.group.scale.multiplyScalar(1.45);
+        mountData.group.position.set(0, 0.65, 0);
+        mountMeshGroup.add(mountData.group);
+        mountMeshGroup.userData.dragon = mountData;
+        document.getElementById('mount-btn-text').textContent = 'İn (R)';
+        document.getElementById('btn-mount').classList.replace('from-indigo-500', 'from-amber-500');
+        document.getElementById('btn-mount').classList.replace('to-purple-700', 'to-orange-600');
+        toast(`🐉 ${def.name} sırtındasın! Space ile uç!`, 'bg-amber-600');
+      } else {
+        mountMeshGroup.userData.dragon = null;
+        document.getElementById('mount-btn-text').textContent = 'Binek (R)';
+        document.getElementById('btn-mount').classList.replace('from-amber-500', 'from-indigo-500');
+        document.getElementById('btn-mount').classList.replace('to-orange-600', 'to-purple-700');
+      }
+    }
+
+    function createDragonMesh(def, variant) {
+      const g = new THREE.Group();
+      const isRainbow = variant === 'Rainbow';
+      const isShiny = variant === 'Shiny';
+      const bodyColor = isRainbow ? 0xec4899 : def.color;
+      const accentColor = isShiny ? 0xfef08a : def.accent;
+
+      const bodyMat = new THREE.MeshStandardMaterial({
+        color: bodyColor, roughness: isShiny ? 0.15 : 0.38, metalness: isShiny ? 0.55 : 0.12,
+        emissive: (def.rarity === 'Secret' || def.rarity === 'Mythic' || def.id === 'deniz_simsek') ? bodyColor : 0x000000,
+        emissiveIntensity: def.rarity === 'Secret' ? 0.42 : 0.18
+      });
+      const accentMat = new THREE.MeshStandardMaterial({ color: accentColor, roughness: 0.3, emissive: accentColor, emissiveIntensity: 0.22 });
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.55, 16, 12), bodyMat);
+      body.scale.set(1, 0.9, 1.25); body.castShadow = true; g.add(body);
+
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.42, 16, 12), bodyMat);
+      head.position.set(0, 0.45, 0.55); head.castShadow = true; g.add(head);
+
+      const snout = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.24, 0.34), accentMat);
+      snout.position.set(0, 0.38, 0.92); g.add(snout);
+
+      const eyeGeo = new THREE.SphereGeometry(0.08, 8, 8);
+      const eyeL = new THREE.Mesh(eyeGeo, eyeMat); eyeL.position.set(-0.18, 0.55, 0.88);
+      const eyeR = new THREE.Mesh(eyeGeo, eyeMat); eyeR.position.set(0.18, 0.55, 0.88);
+      g.add(eyeL, eyeR);
+
+      const hornGeo = new THREE.ConeGeometry(0.09, 0.4, 8);
+      const hornL = new THREE.Mesh(hornGeo, accentMat); hornL.position.set(-0.22, 0.88, 0.45); hornL.rotation.set(-0.35, 0, 0.25);
+      const hornR = new THREE.Mesh(hornGeo, accentMat); hornR.position.set(0.22, 0.88, 0.45); hornR.rotation.set(-0.35, 0, -0.25);
+      g.add(hornL, hornR);
+
+      const wingGeoL = new THREE.BoxGeometry(0.88, 0.08, 0.48);
+      wingGeoL.translate(-0.34, 0, 0);
+      const wingL = new THREE.Mesh(wingGeoL, accentMat); wingL.position.set(-0.62, 0.28, -0.05);
+
+      const wingGeoR = new THREE.BoxGeometry(0.88, 0.08, 0.48);
+      wingGeoR.translate(0.34, 0, 0);
+      const wingR = new THREE.Mesh(wingGeoR, accentMat); wingR.position.set(0.62, 0.28, -0.05);
+      g.add(wingL, wingR);
+
+      const tail = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.82, 8), bodyMat);
+      tail.position.set(0, -0.08, -0.88); tail.rotation.x = -Math.PI * 0.45; g.add(tail);
+
+      if (['Legendary','Mythic','Secret'].includes(def.rarity) || isShiny || isRainbow) {
+        const ring = new THREE.Mesh(
+          new THREE.TorusGeometry(0.86, 0.055, 8, 24),
+          new THREE.MeshBasicMaterial({ color: isRainbow ? 0xff00ff : RARITIES[def.rarity].glow })
+        );
+        ring.rotation.x = Math.PI / 2; ring.position.y = -0.35; g.add(ring);
+      }
+
+      const baseScale = def.rarity === 'Secret' ? 1.18 : def.rarity === 'Mythic' ? 1.06 : 0.92;
+      g.scale.setScalar(baseScale);
+      return { group: g, wingL, wingR, bodyMat, isRainbow, color: bodyColor, baseScale };
+    }
+
+    function syncPetMeshes() {
+      const equipped = state.pets.filter(p => p.equipped);
+      const activeIds = new Set(equipped.map(p => p.uid));
+      for (const [uid, data] of petMeshes.entries()) {
+        if (!activeIds.has(uid)) {
+          petGroup.remove(data.group);
+          data.group.traverse(c => {
+            if (c.geometry) c.geometry.dispose();
+            if (c.material) c.material.dispose();
+          });
+          petMeshes.delete(uid);
+        }
+      }
+      equipped.forEach((pet, idx) => {
+        if (!petMeshes.has(pet.uid)) {
+          const def = getDragonDef(pet.dragonId);
+          const meshObj = createDragonMesh(def, pet.variant);
+          meshObj.group.position.copy(playerPos).add(new THREE.Vector3((idx - 1) * 2.2, 1.8, -2.5));
+          petGroup.add(meshObj.group);
+          petMeshes.set(pet.uid, meshObj);
+        }
+      });
+    }
+
+    function loadWorld3D(worldId) {
+      const w = getWorldDef(worldId);
+      scene.background = new THREE.Color(w.skyTop);
+      scene.fog = new THREE.FogExp2(w.fogColor, 0.011);
+
+      disposeGroup(worldGroup);
+      disposeGroup(nodeGroup);
+      disposeGroup(ambientGroup);
+      disposeGroup(projectileGroup);
+      nodes = [];
+      projectiles = [];
+      activeTargetNode = null;
+      bossRespawnTimer = 0;
+      document.getElementById('node-hp-layer').innerHTML = '';
+      document.getElementById('meteor-banner').classList.add('hidden');
+
+      const ground = new THREE.Mesh(
+        new THREE.CylinderGeometry(36, 39, 3.2, 48),
+        new THREE.MeshStandardMaterial({ color: w.groundColor, roughness: 0.78 })
+      );
+      ground.position.y = -1.6; ground.receiveShadow = true; worldGroup.add(ground);
+
+      if (w.id === 'gulmez') {
+        const lineMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+        const centerCircle = new THREE.Mesh(new THREE.RingGeometry(5.2, 5.5, 36), lineMat);
+        centerCircle.rotation.x = -Math.PI / 2; centerCircle.position.y = 0.04; worldGroup.add(centerCircle);
+
+        const midLine = new THREE.Mesh(new THREE.PlaneGeometry(52, 0.35), lineMat);
+        midLine.rotation.x = -Math.PI / 2; midLine.position.y = 0.04; worldGroup.add(midLine);
+
+        const goalMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 });
+        [-22, 22].forEach(zPos => {
+          const postL = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 4.2, 8), goalMat);
+          postL.position.set(-4.5, 2.1, zPos);
+          const postR = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 4.2, 8), goalMat);
+          postR.position.set(4.5, 2.1, zPos);
+          const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 9.2, 8), goalMat);
+          bar.rotation.z = Math.PI / 2; bar.position.set(0, 4.2, zPos);
+          worldGroup.add(postL, postR, bar);
+        });
+      } else {
+        const path = new THREE.Mesh(
+          new THREE.CylinderGeometry(5.5, 5.5, 0.16, 28),
+          new THREE.MeshStandardMaterial({ color: w.pathColor, roughness: 0.65 })
+        );
+        path.position.set(0, 0.02, 0); path.receiveShadow = true; worldGroup.add(path);
+      }
+
+      if (w.id === 'ozek') {
+        const redMat = new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.35 });
+        const goldMat = new THREE.MeshStandardMaterial({ color: 0xfde047, metalness: 0.5, roughness: 0.25 });
+        const pL = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 7.5, 12), redMat); pL.position.set(-3.8, 3.75, -8.5);
+        const pR = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 7.5, 12), redMat); pR.position.set(3.8, 3.75, -8.5);
+        const top1 = new THREE.Mesh(new THREE.BoxGeometry(10.6, 0.75, 0.9), redMat); top1.position.set(0, 7.2, -8.5);
+        const top2 = new THREE.Mesh(new THREE.BoxGeometry(8.8, 0.48, 0.6), goldMat); top2.position.set(0, 5.7, -8.5);
+        worldGroup.add(pL, pR, top1, top2);
+      }
+
+      eggPedestal = new THREE.Group();
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 3.3, 1.25, 20), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 }));
+      base.position.y = 0.62; base.castShadow = true; eggPedestal.add(base);
+      const firstEgg = w.eggs[0];
+      const eggGeo = new THREE.SphereGeometry(1.18, 22, 18); eggGeo.scale(1, 1.32, 1);
+      const eggMesh = new THREE.Mesh(eggGeo, new THREE.MeshStandardMaterial({ color: firstEgg.color, roughness: 0.22, metalness: 0.22, emissive: firstEgg.color, emissiveIntensity: 0.25 }));
+      eggMesh.position.y = 2.7; eggMesh.castShadow = true; eggMesh.name = 'floatingEgg';
+      eggPedestal.add(eggMesh);
+      eggPedestal.position.set(0, 0, -14);
+      worldGroup.add(eggPedestal);
+
+      for (let i = 0; i < 24; i++) {
+        const angle = (i / 24) * Math.PI * 2 + Math.random() * 0.14;
+        const radius = 25 + Math.random() * 8;
+        const prop = createWorldProp(w.propType);
+        prop.position.set(Math.cos(angle) * radius, 0, Math.sin(angle) * radius);
+        prop.rotation.y = Math.random() * Math.PI * 2;
+        worldGroup.add(prop);
+      }
+
+      const pGeo = w.id === 'ozek' ? new THREE.BoxGeometry(0.28, 0.08, 0.2) : new THREE.SphereGeometry(0.18, 6, 6);
+      const pColor = w.id === 'lava' ? 0xfb923c :
+                     w.id === 'ice' ? 0xffffff :
+                     w.id === 'storm' ? 0x38bdf8 :
+                     w.id === 'gulmez' ? 0xfde047 :
+                     w.id === 'ozek' ? 0xf472b6 :
+                     w.id === 'galaxy' ? 0x38bdf8 :
+                     w.id === 'dark' ? 0xc084fc : 0xffffff;
+      const pMat = new THREE.MeshBasicMaterial({ color: pColor });
+      for (let i = 0; i < 55; i++) {
+        const m = new THREE.Mesh(pGeo, pMat);
+        m.position.set((Math.random() - 0.5) * 65, 2 + Math.random() * 18, (Math.random() - 0.5) * 65);
+        ambientGroup.add(m);
+      }
+
+      spawnBossChest();
+      for (let i = 0; i < 15; i++) spawnNode();
+      playerPos.set(0, 0, 10);
+      playerVelY = 0;
+      updateHUD();
+    }
+
+    function createWorldProp(type) {
+      const g = new THREE.Group();
+      if (type === 'tree') {
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.52, 2.7, 8), new THREE.MeshStandardMaterial({ color: 0x78350f }));
+        trunk.position.y = 1.35;
+        const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(1.8), new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.7 }));
+        crown.position.y = 3.5; crown.castShadow = true;
+        g.add(trunk, crown);
+      } else if (type === 'sakura') {
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.48, 3.2, 8), new THREE.MeshStandardMaterial({ color: 0x78350f }));
+        trunk.position.y = 1.6;
+        const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(2.1), new THREE.MeshStandardMaterial({ color: 0xf472b6, roughness: 0.65, emissive: 0xec4899, emissiveIntensity: 0.14 }));
+        crown.position.y = 4.0; crown.castShadow = true;
+        g.add(trunk, crown);
+      } else if (type === 'storm') {
+        const coral = new THREE.Mesh(new THREE.OctahedronGeometry(1.6), new THREE.MeshStandardMaterial({ color: 0x06b6d4, emissive: 0x0284c7, emissiveIntensity: 0.55 }));
+        coral.scale.set(0.85, 2.1, 0.85); coral.position.y = 2.0;
+        const bolt = new THREE.Mesh(new THREE.ConeGeometry(0.45, 2.6, 5), new THREE.MeshBasicMaterial({ color: 0xfde047 }));
+        bolt.position.set(0.6, 3.6, 0); bolt.rotation.z = 0.25;
+        g.add(coral, bolt);
+      } else if (type === 'stadium') {
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 7.5, 8), new THREE.MeshStandardMaterial({ color: 0x475569 }));
+        pole.position.y = 3.75;
+        const lightHead = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.1, 0.6), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+        lightHead.position.set(0, 7.6, 0);
+        g.add(pole, lightHead);
+      } else if (type === 'lava') {
+        const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(1.85), new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.9 }));
+        rock.position.y = 1.2;
+        const glow = new THREE.Mesh(new THREE.ConeGeometry(0.95, 2.3, 6), new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xea580c, emissiveIntensity: 0.75 }));
+        glow.position.set(0.55, 1.15, 0.4);
+        g.add(rock, glow);
+      } else if (type === 'ice') {
+        const crys = new THREE.Mesh(new THREE.OctahedronGeometry(1.55), new THREE.MeshStandardMaterial({ color: 0x7dd3fc, roughness: 0.14, metalness: 0.3, emissive: 0x0ea5e9, emissiveIntensity: 0.25 }));
+        crys.scale.set(0.8, 2.15, 0.8); crys.position.y = 2.2;
+        g.add(crys);
+      } else if (type === 'sky') {
+        const cloud = new THREE.Mesh(new THREE.SphereGeometry(1.55, 10, 8), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }));
+        cloud.scale.set(1.5, 0.7, 1.2); cloud.position.y = 2.6;
+        g.add(cloud);
+      } else if (type === 'dark') {
+        const spike = new THREE.Mesh(new THREE.ConeGeometry(0.95, 4.3, 5), new THREE.MeshStandardMaterial({ color: 0xa855f7, emissive: 0x7e22ce, emissiveIntensity: 0.65 }));
+        spike.position.y = 2.15;
+        g.add(spike);
+      } else {
+        const orb = new THREE.Mesh(new THREE.SphereGeometry(1.15, 14, 14), new THREE.MeshStandardMaterial({ color: 0xec4899, emissive: 0x6366f1, emissiveIntensity: 0.85 }));
+        orb.position.y = 3.2;
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(1.75, 0.12, 8, 24), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+        ring.position.y = 3.2; ring.rotation.x = 1.2;
+        g.add(orb, ring);
+      }
+      return g;
+    }
+
+    function spawnBossChest() {
+      const w = getWorldDef(state.currentWorld);
+      const worldIdx = WORLDS.findIndex(x => x.id === state.currentWorld);
+      const hpMult = 1 + worldIdx * 0.65;
+      const mesh = new THREE.Group();
+      const body = new THREE.Mesh(
+        new THREE.BoxGeometry(3.4, 2.1, 2.4),
+        new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.25, metalness: 0.65, emissive: 0xd97706, emissiveIntensity: 0.22 })
+      );
+      body.position.y = 1.05; body.castShadow = true; mesh.add(body);
+
+      const lid = new THREE.Mesh(
+        new THREE.BoxGeometry(3.55, 0.8, 2.55),
+        new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.4, metalness: 0.3 })
+      );
+      lid.position.y = 2.4; lid.castShadow = true; mesh.add(lid);
+
+      const lock = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.75, 0.3), new THREE.MeshBasicMaterial({ color: 0x22d3ee }));
+      lock.position.set(0, 1.85, 1.25); mesh.add(lock);
+
+      mesh.position.set(0, 0, 0);
+      nodeGroup.add(mesh);
+
+      const maxHp = 650 * (w.nodeGoldBase / 14) * hpMult;
+      const hpEl = document.createElement('div');
+      hpEl.className = 'hidden fixed -translate-x-1/2 -translate-y-full w-28 h-3.5 bg-slate-900/90 rounded-full overflow-hidden border-2 border-amber-400';
+      hpEl.innerHTML = `<div class="h-full bg-gradient-to-r from-amber-400 via-rose-500 to-fuchsia-500 transition-all duration-100" style="width:100%"></div>`;
+      document.getElementById('node-hp-layer').appendChild(hpEl);
+
+      nodes.push({
+        mesh, hpEl, isBoss: true, isMeteor: false, isGiant: true, type: 'boss',
+        hp: maxHp, maxHp,
+        goldVal: Math.floor(w.nodeGoldBase * 18),
+        gemVal: Math.max(12, Math.floor(15 * (1 + state.upgrades.gemLuck * 0.25))),
+        baseY: 0, phase: 0
+      });
+    }
+
+    function spawnMeteor() {
+      const w = getWorldDef(state.currentWorld);
+      const worldIdx = WORLDS.findIndex(x => x.id === state.currentWorld);
+      const hpMult = 1 + worldIdx * 0.7;
+      const angle = Math.random() * Math.PI * 2;
+      const radius = 10 + Math.random() * 11;
+      const mesh = new THREE.Group();
+      const rock = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(2.2, 1),
+        new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xf97316, emissiveIntensity: 0.65, roughness: 0.5 })
+      );
+      rock.castShadow = true; mesh.add(rock);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(2.8, 0.14, 8, 24), new THREE.MeshBasicMaterial({ color: 0x22d3ee }));
+      ring.rotation.x = Math.PI / 2; mesh.add(ring);
+
+      mesh.position.set(Math.cos(angle) * radius, 2.2, Math.sin(angle) * radius);
+      nodeGroup.add(mesh);
+
+      const maxHp = 850 * (w.nodeGoldBase / 14) * hpMult;
+      const hpEl = document.createElement('div');
+      hpEl.className = 'hidden fixed -translate-x-1/2 -translate-y-full w-28 h-3.5 bg-slate-900/90 rounded-full overflow-hidden border-2 border-cyan-400';
+      hpEl.innerHTML = `<div class="h-full bg-gradient-to-r from-cyan-400 via-orange-500 to-rose-500 transition-all duration-100" style="width:100%"></div>`;
+      document.getElementById('node-hp-layer').appendChild(hpEl);
+
+      nodes.push({
+        mesh, hpEl, isBoss: false, isMeteor: true, isGiant: true, type: 'meteor',
+        hp: maxHp, maxHp,
+        goldVal: Math.floor(w.nodeGoldBase * 24),
+        gemVal: Math.max(25, Math.floor(30 * (1 + state.upgrades.gemLuck * 0.25))),
+        baseY: 2.2, phase: 0
+      });
+
+      shakeIntensity = 0.7;
+      spawnBurst(mesh.position, 0xf97316, 22);
+      SoundFX.bossBreak();
+      document.getElementById('meteor-banner').classList.remove('hidden');
+      toast('☄️ Dev Meteor düştü! Bol Elmas için hemen kır!', 'bg-orange-600');
+    }
+
+    function spawnNode() {
+      const w = getWorldDef(state.currentWorld);
+      const worldIdx = WORLDS.findIndex(x => x.id === state.currentWorld);
+      const hpMult = 1 + worldIdx * 0.45;
+      const isGem = Math.random() < w.nodeGemChance;
+      const isGiant = Math.random() < 0.2;
+      const angle = Math.random() * Math.PI * 2;
+      const radius = 8.5 + Math.random() * 15;
+
+      const mesh = new THREE.Group();
+      if (isGem) {
+        const mat = new THREE.MeshStandardMaterial({ color: 0x22d3ee, roughness: 0.12, metalness: 0.42, emissive: 0x06b6d4, emissiveIntensity: 0.35 });
+        const m = new THREE.Mesh(new THREE.OctahedronGeometry(isGiant ? 1.18 : 0.74), mat);
+        m.castShadow = true; mesh.add(m);
+      } else {
+        const mat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.2, metalness: 0.68, emissive: 0xd97706, emissiveIntensity: 0.22 });
+        const m = new THREE.Mesh(new THREE.CylinderGeometry(isGiant ? 1.08 : 0.7, isGiant ? 1.08 : 0.7, isGiant ? 0.56 : 0.36, 18), mat);
+        m.rotation.x = Math.PI / 2; m.castShadow = true; mesh.add(m);
+      }
+
+      const baseY = isGiant ? 1.18 : 0.85;
+      mesh.position.set(Math.cos(angle) * radius, baseY, Math.sin(angle) * radius);
+      nodeGroup.add(mesh);
+
+      const baseHp = (isGiant ? 95 : 34) * (w.nodeGoldBase / 14) * hpMult;
+      const hpEl = document.createElement('div');
+      hpEl.className = 'hidden fixed -translate-x-1/2 -translate-y-full w-16 h-2.5 bg-slate-900/80 rounded-full overflow-hidden border border-white/50';
+      hpEl.innerHTML = `<div class="h-full bg-gradient-to-r from-emerald-400 to-lime-400 transition-all duration-100" style="width:100%"></div>`;
+      document.getElementById('node-hp-layer').appendChild(hpEl);
+
+      nodes.push({
+        mesh, hpEl, isBoss: false, isMeteor: false, isGiant,
+        type: isGem ? 'gem' : 'gold',
+        hp: baseHp, maxHp: baseHp,
+        goldVal: Math.floor(w.nodeGoldBase * (isGiant ? 3.2 : 1) * (isGem ? 0.45 : 1)),
+        gemVal: isGem ? Math.max(1, Math.floor((isGiant ? 5 : 2) * (1 + state.upgrades.gemLuck * 0.25))) : 0,
+        baseY, phase: Math.random() * Math.PI * 2
+      });
+    }
+
+    function spawnProjectile(fromPos, toPos, color) {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(0.2, 6, 6), new THREE.MeshBasicMaterial({ color }));
+      m.position.copy(fromPos);
+      projectileGroup.add(m);
+      projectiles.push({ mesh: m, start: fromPos.clone(), target: toPos.clone(), t: 0 });
+    }
+
+    function spawnBurst(pos, color, count = 10) {
+      const geo = new THREE.BoxGeometry(0.24, 0.24, 0.24);
+      const mat = new THREE.MeshBasicMaterial({ color });
+      for (let i = 0; i < count; i++) {
+        const m = new THREE.Mesh(geo, mat);
+        m.position.copy(pos);
+        particleGroup.add(m);
+        particles.push({
+          mesh: m,
+          vel: new THREE.Vector3((Math.random() - 0.5) * 9, 3 + Math.random() * 6, (Math.random() - 0.5) * 9),
+          life: 0.65
+        });
+      }
+    }
+
+    function gainXP(amount) {
+      state.xp += amount;
+      while (state.xp >= state.xpNeeded) {
+        state.xp -= state.xpNeeded;
+        state.level++;
+        state.xpNeeded = Math.floor(state.xpNeeded * 1.45);
+        state.gems += 10 * state.level;
+        toast(`🎉 Seviye Atladın! SV ${state.level} (+${10 * state.level} Elmas)`, 'bg-indigo-600');
+        SoundFX.rebirth();
+      }
+    }
+
+    // =========================================================================
+    // 5. KONTROLLER
+    // =========================================================================
+    function setupInputListeners() {
+      window.addEventListener('keydown', e => {
+        keys[e.code] = true;
+        if (e.code === 'KeyR' && document.getElementById('modal-overlay').classList.contains('hidden')) {
+          toggleMount();
+        }
+        if (e.code === 'Space' && !isMounted && playerGrounded && document.getElementById('modal-overlay').classList.contains('hidden')) {
+          playerVelY = 11.8; playerGrounded = false; SoundFX.jump();
+        }
+      });
+      window.addEventListener('keyup', e => keys[e.code] = false);
+
+      const canvas = document.getElementById('game-canvas');
+      canvas.addEventListener('mousedown', e => {
+        isDragging = true; lastMouseX = e.clientX; lastMouseY = e.clientY;
+        checkNodeClick(e.clientX, e.clientY);
+      });
+      window.addEventListener('mousemove', e => {
+        if (!isDragging) return;
+        camYaw -= (e.clientX - lastMouseX) * 0.006 * state.settings.sensitivity;
+        camPitch = Math.max(0.18, Math.min(1.15, camPitch + (e.clientY - lastMouseY) * 0.005 * state.settings.sensitivity));
+        lastMouseX = e.clientX; lastMouseY = e.clientY;
+      });
+      window.addEventListener('mouseup', () => isDragging = false);
+      canvas.addEventListener('wheel', e => {
+        camDist = Math.max(6, Math.min(28, camDist + e.deltaY * 0.01));
+      }, { passive: true });
+
+      // Mobil Dokunmatik Kamera & Pinch-to-Zoom & Hedef Seçme
+      let camTouchId = null;
+      let camLastX = 0, camLastY = 0;
+      let camTouchStartTime = 0;
+      let camTouchMoved = 0;
+      let pinchStartDist = 0;
+      let pinchStartCamDist = camDist;
+
+      canvas.addEventListener('touchstart', e => {
+        if (e.touches.length === 2) {
+          camTouchId = null;
+          pinchStartDist = Math.hypot(
+            e.touches[0].clientX - e.touches[1].clientX,
+            e.touches[0].clientY - e.touches[1].clientY
+          );
+          pinchStartCamDist = camDist;
+          return;
+        }
+        if (e.touches.length === 1) {
+          const t = e.changedTouches[0];
+          camTouchId = t.identifier;
+          camLastX = t.clientX;
+          camLastY = t.clientY;
+          camTouchStartTime = Date.now();
+          camTouchMoved = 0;
+        }
+      }, { passive: true });
+
+      canvas.addEventListener('touchmove', e => {
+        if (e.touches.length === 2) {
+          const d = Math.hypot(
+            e.touches[0].clientX - e.touches[1].clientX,
+            e.touches[0].clientY - e.touches[1].clientY
+          );
+          if (pinchStartDist > 0) {
+            camDist = Math.max(6, Math.min(28, pinchStartCamDist * (pinchStartDist / d)));
+          }
+          return;
+        }
+        for (const t of e.changedTouches) {
+          if (t.identifier === camTouchId) {
+            const dx = t.clientX - camLastX;
+            const dy = t.clientY - camLastY;
+            camTouchMoved += Math.hypot(dx, dy);
+            camYaw -= dx * 0.008 * state.settings.sensitivity;
+            camPitch = Math.max(0.18, Math.min(1.15, camPitch + dy * 0.006 * state.settings.sensitivity));
+            camLastX = t.clientX;
+            camLastY = t.clientY;
+          }
+        }
+      }, { passive: true });
+
+      canvas.addEventListener('touchend', e => {
+        for (const t of e.changedTouches) {
+          if (t.identifier === camTouchId) {
+            if (camTouchMoved < 12 && (Date.now() - camTouchStartTime) < 300) {
+              checkNodeClick(t.clientX, t.clientY);
+            }
+            camTouchId = null;
+          }
+        }
+        if (e.touches.length < 2) pinchStartDist = 0;
+      }, { passive: true });
+
+      const joyZone = document.getElementById('joystick-zone');
+      const joyKnob = document.getElementById('joystick-knob');
+      let joyTouchId = null;
+
+      joyZone.addEventListener('touchstart', e => {
+        e.preventDefault();
+        const t = e.changedTouches[0]; joyTouchId = t.identifier;
+        updateJoystick(t.clientX, t.clientY, joyZone, joyKnob);
+      }, { passive: false });
+      joyZone.addEventListener('touchmove', e => {
+        e.preventDefault();
+        for (const t of e.changedTouches) {
+          if (t.identifier === joyTouchId) updateJoystick(t.clientX, t.clientY, joyZone, joyKnob);
+        }
+      }, { passive: false });
+      const endJoy = () => { joyTouchId = null; joyVec.x = 0; joyVec.y = 0; joyKnob.style.transform = `translate(0px, 0px)`; };
+      joyZone.addEventListener('touchend', endJoy);
+      joyZone.addEventListener('touchcancel', endJoy);
+
+      const jumpBtn = document.getElementById('btn-mobile-jump');
+      jumpBtn.addEventListener('touchstart', e => {
+        e.preventDefault(); mobileJumpHeld = true;
+        if (!isMounted && playerGrounded) { playerVelY = 11.8; playerGrounded = false; SoundFX.jump(); }
+      }, { passive: false });
+      jumpBtn.addEventListener('touchend', () => mobileJumpHeld = false);
+      jumpBtn.addEventListener('click', () => {
+        if (!isMounted && playerGrounded) { playerVelY = 11.8; playerGrounded = false; SoundFX.jump(); }
+      });
+
+      applyMobileVisibility();
+    }
+
+    function updateJoystick(cx, cy, zone, knob) {
+      const r = zone.getBoundingClientRect();
+      const maxR = r.width * 0.36;
+      let dx = cx - (r.left + r.width / 2);
+      let dy = cy - (r.top + r.height / 2);
+      const dist = Math.hypot(dx, dy);
+      if (dist > maxR) { dx = (dx / dist) * maxR; dy = (dy / dist) * maxR; }
+      knob.style.transform = `translate(${dx}px, ${dy}px)`;
+      joyVec.x = dx / maxR; joyVec.y = dy / maxR;
+    }
+
+    function applyMobileVisibility() {
+      document.getElementById('mobile-controls').classList.toggle('hidden', !state.settings.mobileControls);
+      document.getElementById('btn-mobile-jump').classList.toggle('hidden', !state.settings.mobileControls);
+    }
+
+    function checkNodeClick(clientX, clientY) {
+      pointer.x = (clientX / window.innerWidth) * 2 - 1;
+      pointer.y = -(clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(nodes.map(n => n.mesh), true);
+      if (hits.length > 0) {
+        const hitObj = hits[0].object;
+        const found = nodes.find(n => n.mesh === hitObj || n.mesh.children.includes(hitObj));
+        if (found) {
+          activeTargetNode = found;
+          SoundFX.click();
+          spawnBurst(found.mesh.position, 0xffffff, 5);
+        }
+      }
+    }
+
+    // =========================================================================
+    // 6. ANA OYUN DÖNGÜSÜ
+    // =========================================================================
+    let boostTimer = 0;
+    let autoHatchTimer = 0;
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const t = clock.elapsedTime;
+
+      boostTimer += dt;
+      if (boostTimer >= 1) {
+        boostTimer = 0;
+        let changed = false;
+        if (state.boosts.coin2x > 0) { state.boosts.coin2x--; changed = true; }
+        if (state.boosts.luck2x > 0) { state.boosts.luck2x--; changed = true; }
+        if (changed) updateBoostsHUD();
+        updateWheelBadge();
+      }
+
+      if (state.currentWorld === 'storm') {
+        lightningFlashTimer += dt;
+        if (lightningFlashTimer > 5.5 && Math.random() < 0.04) {
+          lightningFlashTimer = 0;
+          scene.background = new THREE.Color(0xe0f2fe);
+          setTimeout(() => {
+            if (state.currentWorld === 'storm') scene.background = new THREE.Color(getWorldDef('storm').skyTop);
+          }, 90);
+        }
+      }
+
+      if (bossRespawnTimer > 0) {
+        bossRespawnTimer -= dt;
+        if (bossRespawnTimer <= 0) {
+          spawnBossChest();
+          toast('👑 Dev Hazine Sandığı yeniden belirdi!', 'bg-amber-600');
+        }
+      }
+
+      if (!nodes.some(n => n.isMeteor)) {
+        meteorTimer -= dt;
+        if (meteorTimer <= 0) {
+          meteorTimer = 65;
+          spawnMeteor();
+        }
+      }
+
+      if (state.autoHatch && !isHatching && document.getElementById('modal-overlay').classList.contains('hidden')) {
+        autoHatchTimer += dt;
+        const w = getWorldDef(state.currentWorld);
+        const egg = w.eggs[0];
+        if (autoHatchTimer >= 1.6 && state.gold >= egg.cost) {
+          autoHatchTimer = 0;
+          hatchEggs(w.id, 0, 1, true);
+        }
+      }
+
+      let moveX = joyVec.x, moveZ = joyVec.y;
+      if (keys['KeyW'] || keys['ArrowUp']) moveZ -= 1;
+      if (keys['KeyS'] || keys['ArrowDown']) moveZ += 1;
+      if (keys['KeyA'] || keys['ArrowLeft']) moveX -= 1;
+      if (keys['KeyD'] || keys['ArrowRight']) moveX += 1;
+
+      if (Math.hypot(moveX, moveZ) > 0.05) {
+        const len = Math.hypot(moveX, moveZ);
+        moveX /= len; moveZ /= len;
+        const baseSpeed = (10 + state.upgrades.speed * 1.4) * (isMounted ? 1.85 : 1);
+        const wx = moveX * Math.cos(camYaw) + moveZ * Math.sin(camYaw);
+        const wz = moveZ * Math.cos(camYaw) - moveX * Math.sin(camYaw);
+        playerPos.x += wx * baseSpeed * dt;
+        playerPos.z += wz * baseSpeed * dt;
+        playerYaw = Math.atan2(wx, wz);
+
+        const distFromCenter = Math.hypot(playerPos.x, playerPos.z);
+        if (distFromCenter > 33) {
+          playerPos.x = (playerPos.x / distFromCenter) * 33;
+          playerPos.z = (playerPos.z / distFromCenter) * 33;
+        }
+        playerLeftLeg.rotation.x = Math.sin(t * 14) * 0.65;
+        playerRightLeg.rotation.x = -Math.sin(t * 14) * 0.65;
+        playerCape.rotation.x = 0.35 + Math.sin(t * 10) * 0.1;
+      } else {
+        playerLeftLeg.rotation.x *= 0.85;
+        playerRightLeg.rotation.x *= 0.85;
+        playerCape.rotation.x = 0.12 + Math.sin(t * 3) * 0.05;
+      }
+
+      if (isMounted) {
+        if (keys['Space'] || mobileJumpHeld) {
+          playerVelY = 10.5;
+          playerGrounded = false;
+        } else {
+          playerVelY -= 12 * dt;
+          if (playerVelY < -3.5) playerVelY = -3.5;
+        }
+        const md = mountMeshGroup.userData.dragon;
+        if (md) {
+          const flap = Math.sin(t * 13) * 0.72;
+          md.wingL.rotation.z = flap; md.wingR.rotation.z = -flap;
+          if (md.isRainbow) md.bodyMat.color.setHSL((t * 0.4) % 1, 0.9, 0.6);
+        }
+        playerPos.y = Math.min(20, playerPos.y + playerVelY * dt);
+      } else {
+        playerVelY -= 28 * dt;
+        playerPos.y += playerVelY * dt;
+      }
+
+      if (playerPos.y <= 0) { playerPos.y = 0; playerVelY = 0; playerGrounded = true; }
+      playerMesh.position.copy(playerPos);
+      playerMesh.rotation.y = playerYaw;
+
+      shakeIntensity = Math.max(0, shakeIntensity - dt * 2.5);
+      const sx = (Math.random() - 0.5) * shakeIntensity;
+      const sy = (Math.random() - 0.5) * shakeIntensity;
+      camera.position.lerp(new THREE.Vector3(
+        playerPos.x + Math.sin(camYaw) * Math.cos(camPitch) * camDist + sx,
+        playerPos.y + Math.sin(camPitch) * camDist + 2.2 + sy,
+        playerPos.z + Math.cos(camYaw) * Math.cos(camPitch) * camDist
+      ), 0.16);
+      camera.lookAt(playerPos.x, playerPos.y + 1.8, playerPos.z);
+
+      ambientGroup.children.forEach((m, i) => {
+        if (state.currentWorld === 'ozek' || state.currentWorld === 'ice') {
+          m.position.y -= dt * 1.1;
+          m.rotation.z += dt * 1.5;
+          if (m.position.y < 0.2) m.position.y = 18;
+        } else {
+          m.position.y += Math.sin(t + i) * dt * 0.4;
+        }
+      });
+
+      if (eggPedestal) {
+        const egg = eggPedestal.getObjectByName('floatingEgg');
+        if (egg) { egg.position.y = 2.7 + Math.sin(t * 2.5) * 0.25; egg.rotation.y = t * 0.8; }
+        const distEgg = playerPos.distanceTo(eggPedestal.position);
+        const btn = document.getElementById('nearby-egg-btn');
+        btn.classList.toggle('hidden', distEgg >= 6.5);
+        if (distEgg < 6.5) document.getElementById('nearby-egg-text').textContent = `${getWorldDef(state.currentWorld).name} Yumurtaları!`;
+      }
+
+      let nearest = null, nearestDist = 11;
+      for (const n of nodes) {
+        if (!n.isBoss) {
+          n.mesh.rotation.y += dt * (n.isMeteor ? 0.8 : 1.4);
+          n.mesh.position.y = n.baseY + Math.sin(t * 2.6 + n.phase) * 0.18;
+        }
+        const d = playerPos.distanceTo(n.mesh.position);
+        if (d < nearestDist) { nearestDist = d; nearest = n; }
+
+        if (n.hp < n.maxHp) {
+          const v = n.mesh.position.clone().add(new THREE.Vector3(0, (n.isBoss || n.isMeteor) ? 3.5 : 1.8, 0)).project(camera);
+          if (v.z <= 1) {
+            n.hpEl.classList.remove('hidden');
+            n.hpEl.style.left = ((v.x * 0.5 + 0.5) * window.innerWidth) + 'px';
+            n.hpEl.style.top = ((-v.y * 0.5 + 0.5) * window.innerHeight) + 'px';
+            n.hpEl.firstElementChild.style.width = Math.max(0, (n.hp / n.maxHp) * 100) + '%';
+          } else { n.hpEl.classList.add('hidden'); }
+        }
+      }
+      const targetNode = (activeTargetNode && nodes.includes(activeTargetNode)) ? activeTargetNode : nearest;
+
+      const equipped = state.pets.filter(p => p.equipped);
+      const totalPower = getTotalEquippedPower();
+      projTimer += dt;
+      const shouldShoot = targetNode && projTimer >= 0.42;
+      if (shouldShoot) projTimer = 0;
+
+      equipped.forEach((pet, idx) => {
+        const data = petMeshes.get(pet.uid);
+        if (!data) return;
+        const flap = Math.sin(t * 11 + idx) * 0.65;
+        data.wingL.rotation.z = flap; data.wingR.rotation.z = -flap;
+        if (data.isRainbow) data.bodyMat.color.setHSL((t * 0.4 + idx * 0.1) % 1, 0.9, 0.6);
+
+        let desired;
+        if (targetNode) {
+          const ang = (idx / Math.max(1, equipped.length)) * Math.PI * 2 + t * 2.2;
+          const dist = (targetNode.isBoss || targetNode.isMeteor) ? 3.4 : 1.75;
+          desired = new THREE.Vector3(
+            targetNode.mesh.position.x + Math.cos(ang) * dist,
+            targetNode.mesh.position.y + ((targetNode.isBoss || targetNode.isMeteor) ? 2.4 : 0.7) + Math.sin(t * 5 + idx) * 0.25,
+            targetNode.mesh.position.z + Math.sin(ang) * dist
+          );
+          if (shouldShoot) spawnProjectile(data.group.position, targetNode.mesh.position.clone().add(new THREE.Vector3(0, targetNode.isBoss ? 1.2 : 0.3, 0)), data.color);
+        } else {
+          const arcAngle = playerYaw + Math.PI + (idx - (equipped.length - 1) / 2) * 0.65;
+          const dist = 3.2 + Math.floor(idx / 4) * 1.8;
+          desired = new THREE.Vector3(
+            playerPos.x + Math.sin(arcAngle) * dist,
+            playerPos.y + 2.0 + Math.sin(t * 3.5 + idx) * 0.35,
+            playerPos.z + Math.cos(arcAngle) * dist
+          );
+        }
+        data.group.position.lerp(desired, 0.09);
+        data.group.lookAt(targetNode ? targetNode.mesh.position : playerPos);
+      });
+
+      for (let i = projectiles.length - 1; i >= 0; i--) {
+        const pr = projectiles[i];
+        pr.t += dt * 4.5;
+        pr.mesh.position.lerpVectors(pr.start, pr.target, pr.t);
+        if (pr.t >= 1) {
+          projectileGroup.remove(pr.mesh);
+          projectiles.splice(i, 1);
+        }
+      }
+
+      if (targetNode) {
+        targetNode.hp -= totalPower * dt * 2.3;
+        if (targetNode.hp <= 0) {
+          const pos = targetNode.mesh.position.clone();
+          const earnedGold = Math.floor(targetNode.goldVal * getCoinMultiplier());
+          const earnedGem = targetNode.gemVal;
+          state.gold += earnedGold;
+          if (earnedGem > 0) state.gems += earnedGem;
+          state.stats.breaks++;
+          gainXP(targetNode.isMeteor ? 110 : targetNode.isBoss ? 80 : targetNode.type === 'gem' ? 14 : 9);
+
+          if (targetNode.isMeteor) {
+            shakeIntensity = 1.0;
+            SoundFX.bossBreak();
+            spawnFloatingText(`METEOR! +${formatNum(earnedGold)} 🪙 +${earnedGem} 💎`, pos.add(new THREE.Vector3(0, 2, 0)), '#22d3ee');
+            spawnBurst(pos, 0xf97316, 32);
+            document.getElementById('meteor-banner').classList.add('hidden');
+            saveGame(true);
+          } else if (targetNode.isBoss) {
+            shakeIntensity = 0.85;
+            SoundFX.bossBreak();
+            spawnFloatingText(`DEV SANDIK! +${formatNum(earnedGold)} 🪙 +${earnedGem} 💎`, pos.add(new THREE.Vector3(0, 2, 0)), '#fbbf24');
+            spawnBurst(pos, 0xfbbf24, 28);
+            bossRespawnTimer = 14;
+            saveGame(true);
+          } else {
+            if (targetNode.isGiant) shakeIntensity = 0.45;
+            if (targetNode.type === 'gem') {
+              SoundFX.gem();
+              spawnFloatingText(`+${earnedGem} 💎 +${formatNum(earnedGold)} 🪙`, pos, '#22d3ee');
+              spawnBurst(pos, 0x22d3ee, 14);
+            } else {
+              SoundFX.coin();
+              spawnFloatingText(`+${formatNum(earnedGold)} 🪙`, pos, '#fde047');
+              spawnBurst(pos, 0xfacc15, 12);
+            }
+            spawnNode();
+          }
+
+          targetNode.hpEl.remove();
+          nodeGroup.remove(targetNode.mesh);
+          nodes = nodes.filter(x => x !== targetNode);
+          if (activeTargetNode === targetNode) activeTargetNode = null;
+          updateHUD();
+        }
+      }
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.life -= dt;
+        p.vel.y -= 18 * dt;
+        p.mesh.position.addScaledVector(p.vel, dt);
+        p.mesh.scale.setScalar(Math.max(0.01, p.life));
+        if (p.life <= 0) {
+          particleGroup.remove(p.mesh);
+          particles.splice(i, 1);
+        }
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    // =========================================================================
+    // 7. YUMURTA AÇMA, AUTO-HATCH, AUTO-SELL, HUD
+    // =========================================================================
+    function updateHUD() {
+      document.getElementById('hud-gold').textContent = formatNum(state.gold);
+      document.getElementById('hud-gems').textContent = formatNum(state.gems);
+      document.getElementById('hud-level').textContent = state.level;
+      document.getElementById('hud-xp-bar').style.width = Math.min(100, (state.xp / state.xpNeeded) * 100) + '%';
+      const eqCount = state.pets.filter(p => p.equipped).length;
+      document.getElementById('hud-pets-count').textContent = `${eqCount}/${getMaxPetSlots()}`;
+      const w = getWorldDef(state.currentWorld);
+      document.getElementById('hud-world-icon').textContent = w.icon;
+      document.getElementById('hud-world-name').textContent = w.name;
+
+      // Gülmez World Penaltı Butonunu Göster / Gizle
+      const penBtn = document.getElementById('btn-penalty');
+      if (penBtn) penBtn.classList.toggle('hidden', state.currentWorld !== 'gulmez');
+
+      document.getElementById('autohatch-badge').classList.toggle('hidden', !state.autoHatch);
+      const hasClaimable = QUEST_DEFS.some(q => !state.claimedQuests.includes(q.id) && getQuestProgress(q) >= q.target);
+      document.getElementById('quest-badge').classList.toggle('hidden', !hasClaimable);
+      updateWheelBadge();
+      updateBoostsHUD();
+    }
+
+    function updateWheelBadge() {
+      const canSpin = (Date.now() - state.lastSpinTime) >= 180000;
+      document.getElementById('wheel-badge').classList.toggle('hidden', !canSpin);
+    }
+
+    function updateBoostsHUD() {
+      let html = '';
+      if (state.boosts.coin2x > 0) html += `<div class="hud-pill rounded-full px-3 py-1 text-xs font-bold text-amber-300">🪙 2x Altın: ${state.boosts.coin2x}s</div>`;
+      if (state.boosts.luck2x > 0) html += `<div class="hud-pill rounded-full px-3 py-1 text-xs font-bold text-pink-300">🍀 2x Şans: ${state.boosts.luck2x}s</div>`;
+      document.getElementById('active-boosts').innerHTML = html;
+    }
+
+    function getEggPool(worldId, eggDef) {
+      const all = DRAGONS.filter(d => d.world === worldId);
+      if (eggDef.poolFilter === 'berat_egg') return all.filter(d => d.id !== 'mehmet_drg');
+      if (eggDef.poolFilter === 'mehmet_egg') return all.filter(d => ['torii', 'halo', 'berat_ozek', 'mehmet_drg'].includes(d.id));
+      if (eggDef.poolFilter === 'low') return all.slice(0, Math.ceil(all.length * 0.75));
+      if (eggDef.poolFilter === 'high') return all.slice(1);
+      return all;
+    }
+
+    function rollDragon(worldId, eggDef) {
+      const pool = getEggPool(worldId, eggDef);
+      const luckBonus = (state.boosts.luck2x > 0 ? 1.85 : 1) * getIndexBonus() * (eggDef.poolFilter === 'high' ? 1.65 : 1);
+      const weighted = pool.map(d => {
+        let w = ['Legendary','Mythic','Secret'].includes(d.rarity) ? d.chance * luckBonus : d.chance;
+        if (eggDef.poolFilter === 'mehmet_egg' && d.id === 'mehmet_drg') w = d.chance * (state.boosts.luck2x > 0 ? 1.5 : 1);
+        return { d, w };
+      });
+      const total = weighted.reduce((a, b) => a + b.w, 0);
+      let r = Math.random() * total;
+      for (const item of weighted) { if (r <= item.w) return item.d; r -= item.w; }
+      return pool[0];
+    }
+
+    function hatchEggs(worldId, eggIdx, count, silentAuto = false) {
+      if (isHatching) return;
+      const w = getWorldDef(worldId);
+      const egg = w.eggs[eggIdx] || w.eggs[0];
+      const totalCost = egg.cost * count;
+      if (state.gold < totalCost) { if (!silentAuto) toast('Yeterli Altının yok!', 'bg-rose-600'); return; }
+      state.gold -= totalCost;
+
+      if (silentAuto) {
+        const d = rollDragon(worldId, egg);
+        discoverDragon(d.id);
+        state.stats.hatches++;
+        gainXP(18);
+        if ((d.rarity === 'Common' && state.autoSellCommon) || (d.rarity === 'Rare' && state.autoSellRare)) {
+          const sellVal = Math.floor(egg.cost * 0.45);
+          state.gold += sellVal;
+          toast(`♻️ Auto-Satış: ${d.name} (+${formatNum(sellVal)} 🪙)`, 'bg-slate-800/90');
+        } else {
+          addPet(d.id, 'Normal', true);
+          toast(`🥚 Auto-Hatch: ${d.emoji} ${d.name} (${RARITIES[d.rarity].name})!`, 'bg-indigo-600');
+          syncPetMeshes();
+        }
+        updateHUD();
+        saveGame(false);
+        return;
+      }
+
+      isHatching = true;
+      closeModal();
+      const overlay = document.getElementById('hatch-overlay');
+      const stage = document.getElementById('hatch-stage');
+      const closeBtn = document.getElementById('hatch-close-btn');
+      const flash = document.getElementById('hatch-flash-layer');
+      overlay.classList.remove('hidden');
+      closeBtn.classList.add('hidden');
+
+      const results = [];
+      for (let i = 0; i < count; i++) {
+        const d = rollDragon(worldId, egg);
+        discoverDragon(d.id);
+        let sold = false;
+        if ((d.rarity === 'Common' && state.autoSellCommon) || (d.rarity === 'Rare' && state.autoSellRare)) {
+          state.gold += Math.floor(egg.cost * 0.45);
+          sold = true;
+        } else {
+          addPet(d.id, 'Normal', true);
+        }
+        results.push({ ...d, sold });
+        state.stats.hatches++;
+        gainXP(18);
+      }
+
+      stage.innerHTML = `
+        <div class="text-white text-2xl sm:text-3xl font-bold mb-2">${egg.name} Açılıyor...</div>
+        <div class="flex items-center justify-center gap-6">
+          ${results.map(() => `<div class="text-8xl sm:text-9xl egg-wobble">🥚</div>`).join('')}
+        </div>
+      `;
+      SoundFX.wobble();
+      setTimeout(() => SoundFX.wobble(), 300);
+
+      const revealDelay = Math.max(450, 950 - state.upgrades.hatchSpeed * 110);
+      setTimeout(() => {
+        const best = results.reduce((a, b) => RARITIES[b.rarity].order > RARITIES[a.rarity].order ? b : a, results[0]);
+        if (['Legendary','Mythic','Secret'].includes(best.rarity)) {
+          flash.classList.remove('hidden');
+          flash.classList.add('hatch-flash');
+          setTimeout(() => { flash.classList.add('hidden'); flash.classList.remove('hatch-flash'); }, 550);
+        }
+        SoundFX.hatch(best.rarity);
+        stage.innerHTML = `
+          <div class="text-white text-2xl sm:text-3xl font-bold">${count > 1 ? 'Harika Ejderhalar!' : 'Yeni Ejderha!'}</div>
+          <div class="flex flex-wrap items-center justify-center gap-4">
+            ${results.map(d => `
+              <div class="rarity-${d.rarity} border-4 rounded-3xl p-5 w-44 sm:w-52 flex flex-col items-center text-center shadow-2xl pop-in relative">
+                ${d.sold ? '<span class="absolute top-2 right-2 bg-rose-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">SATILDI</span>' : ''}
+                <div class="text-6xl mb-2">${d.emoji}</div>
+                <div class="text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-black/15 mb-1">${RARITIES[d.rarity].name}</div>
+                <div class="font-bold text-lg leading-tight">${d.name}</div>
+                <div class="text-sm font-bold opacity-80 mt-1">⚔️ Güç: ${formatNum(d.power)}</div>
+              </div>
+            `).join('')}
+          </div>
+        `;
+        closeBtn.classList.remove('hidden');
+        isHatching = false;
+        syncPetMeshes();
+        updateHUD();
+        saveGame(true);
+      }, revealDelay);
+    }
+
+    function closeHatchModal() { document.getElementById('hatch-overlay').classList.add('hidden'); }
+
+    function getQuestProgress(q) {
+      if (q.type === 'breaks') return state.stats.breaks;
+      if (q.type === 'hatches') return state.stats.hatches;
+      if (q.type === 'merges') return state.stats.merges;
+      if (q.type === 'level') return state.level;
+      if (q.type === 'worlds') return state.unlockedWorlds.length;
+      if (q.type === 'rebirths') return state.rebirths;
+      return 0;
+    }
+
+    // =========================================================================
+    // 8. MODAL MENÜLER + GÜLMEZ WORLD PENALTI MİNİ OYUNU
+    // =========================================================================
+    function openModal(type) {
+      SoundFX.click();
+      const overlay = document.getElementById('modal-overlay');
+      const titleEl = document.getElementById('modal-title');
+      const bodyEl = document.getElementById('modal-body');
+      overlay.classList.remove('hidden');
+
+      if (type === 'inventory') { titleEl.innerHTML = `🎒 Ejderha Envanteri (${state.pets.length})`; renderInventory(bodyEl); }
+      else if (type === 'eggs') { titleEl.innerHTML = `🥚 Yumurta Merkezi`; renderEggs(bodyEl); }
+      else if (type === 'worlds') { titleEl.innerHTML = `🌍 Dünyalar (9 Dünya)`; renderWorlds(bodyEl); }
+      else if (type === 'shop') { titleEl.innerHTML = `🛒 Elmas Mağazası`; renderShop(bodyEl); }
+      else if (type === 'upgrades') { titleEl.innerHTML = `⚡ Geliştirmeler`; renderUpgrades(bodyEl); }
+      else if (type === 'quests') { titleEl.innerHTML = `📜 Görevler`; renderQuests(bodyEl); }
+      else if (type === 'index') { titleEl.innerHTML = `📖 Ejderha Endeksi`; renderIndex(bodyEl); }
+      else if (type === 'wheel') { titleEl.innerHTML = `🎡 Şans Çarkı`; renderWheel(bodyEl); }
+      else if (type === 'daily') { titleEl.innerHTML = `🎁 Günlük Ödüller`; renderDaily(bodyEl); }
+      else if (type === 'rebirth') { titleEl.innerHTML = `🔄 Rebirth Sistemi`; renderRebirth(bodyEl); }
+      else if (type === 'achievements') { titleEl.innerHTML = `🏆 Başarımlar`; renderAchievements(bodyEl); }
+      else if (type === 'settings') { titleEl.innerHTML = `⚙️ Ayarlar & Kayıt`; renderSettings(bodyEl); }
+      else if (type === 'penalty') { titleEl.innerHTML = `⚽ Gülmez World Penaltı`; renderPenalty(bodyEl); }
+    }
+
+    function closeModal() {
+      document.getElementById('modal-overlay').classList.add('hidden');
+    }
+
+    function renderPenalty(el) {
+      el.innerHTML = `
+        <div class="flex flex-col items-center gap-4 text-center py-2">
+          <div class="text-sm font-bold text-slate-600">
+            Toplam Golün: <span id="pen-goals" class="text-emerald-600 text-lg">${state.stats.goals || 0}</span> •
+            Her golde <span class="text-amber-600">Altın + 15 Elmas + XP</span> kazanırsın!
+          </div>
+          <div class="relative w-full max-w-md h-48 bg-gradient-to-b from-sky-400 via-sky-300 to-emerald-500 rounded-3xl border-4 border-white shadow-xl overflow-hidden flex flex-col justify-end items-center pb-4">
+            <div class="w-4/5 h-28 border-t-8 border-x-8 border-white bg-white/15 relative rounded-t-lg flex items-end justify-center">
+              <div id="pen-keeper" class="text-5xl transition-all duration-300 mb-1" style="transform: translateX(0px);">🧤</div>
+            </div>
+            <div id="pen-ball" class="text-4xl absolute bottom-3 transition-all duration-500 ease-out" style="transform: translate(0px, 0px) scale(1);">⚽</div>
+            <div id="pen-result" class="hidden absolute top-3 px-4 py-1 rounded-full font-bold text-white text-sm shadow-lg"></div>
+          </div>
+          <div class="flex flex-wrap justify-center gap-3 w-full max-w-md">
+            <button onclick="shootPenalty('left')" class="flex-1 pet-btn bg-emerald-500 text-white py-3 rounded-2xl font-bold text-base">⬅️ Sol</button>
+            <button onclick="shootPenalty('center')" class="flex-1 pet-btn bg-sky-500 text-white py-3 rounded-2xl font-bold text-base">⬆️ Orta</button>
+            <button onclick="shootPenalty('right')" class="flex-1 pet-btn bg-amber-500 text-white py-3 rounded-2xl font-bold text-base">➡️ Sağ</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function shootPenalty(dir) {
+      if (penaltyBusy) return;
+      penaltyBusy = true;
+      const dirs = ['left', 'center', 'right'];
+      const keeperDir = dirs[Math.floor(Math.random() * 3)];
+      const mapX = { left: -90, center: 0, right: 90 };
+
+      const ball = document.getElementById('pen-ball');
+      const keeper = document.getElementById('pen-keeper');
+      const res = document.getElementById('pen-result');
+      if (!ball || !keeper || !res) { penaltyBusy = false; return; }
+
+      keeper.style.transform = `translateX(${mapX[keeperDir]}px)`;
+      ball.style.transform = `translate(${mapX[dir]}px, -95px) scale(0.65)`;
+
+      setTimeout(() => {
+        res.classList.remove('hidden', 'bg-emerald-600', 'bg-rose-600');
+        if (dir !== keeperDir) {
+          const goldReward = Math.floor(1500 * getCoinMultiplier());
+          const gemReward = 15;
+          state.gold += goldReward;
+          state.gems += gemReward;
+          state.stats.goals = (state.stats.goals || 0) + 1;
+          gainXP(45);
+          SoundFX.goal();
+          res.classList.add('bg-emerald-600');
+          res.textContent = `GOOOL! +${formatNum(goldReward)} 🪙 +${gemReward} 💎`;
+          const goalSpan = document.getElementById('pen-goals');
+          if (goalSpan) goalSpan.textContent = state.stats.goals;
+          updateHUD();
+          saveGame(true);
+        } else {
+          SoundFX.miss();
+          res.classList.add('bg-rose-600');
+          res.textContent = 'KURTARILDI! Tekrar dene!';
+        }
+
+        setTimeout(() => {
+          if (ball) ball.style.transform = 'translate(0px, 0px) scale(1)';
+          if (keeper) keeper.style.transform = 'translateX(0px)';
+          if (res) res.classList.add('hidden');
+          penaltyBusy = false;
+        }, 950);
+      }, 420);
+    }
+
+    function toggleLock(uid) {
+      const p = state.pets.find(x => x.uid === uid);
+      if (!p) return;
+      p.locked = !p.locked;
+      SoundFX.click();
+      toast(p.locked ? `🔒 ${getDragonDef(p.dragonId).name} kilitlendi.` : `🔓 ${getDragonDef(p.dragonId).name} kilidi açıldı.`, p.locked ? 'bg-amber-600' : 'bg-slate-600');
+      renderInventory(document.getElementById('modal-body'));
+      saveGame(true);
+    }
+
+    function renderInventory(el) {
+      const sorted = [...state.pets].sort((a, b) => getPetPower(b) - getPetPower(a));
+      const eqCount = state.pets.filter(p => p.equipped).length;
+      el.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div class="font-bold text-slate-700 text-sm sm:text-base">
+            Takılı: <span class="text-indigo-600">${eqCount}/${getMaxPetSlots()}</span> • Toplam Güç: <span class="text-amber-600">⚔️ ${formatNum(getTotalEquippedPower())}</span>
+          </div>
+          <button onclick="equipBest()" class="pet-btn bg-emerald-500 text-white px-4 py-1.5 rounded-xl text-sm font-bold">⭐ En İyileri Tak</button>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+          ${sorted.map(p => {
+            const def = getDragonDef(p.dragonId);
+            const unlockedSameCount = state.pets.filter(x => x.dragonId === p.dragonId && x.variant === p.variant && !x.locked).length;
+            const canMerge = p.variant !== 'Rainbow' && unlockedSameCount >= 3;
+            const vBadge = p.variant === 'Rainbow' ? '🌈 Rainbow' : p.variant === 'Shiny' ? '✨ Shiny' : '';
+            return `
+              <div class="rarity-${def.rarity} border-3 rounded-2xl p-3 flex flex-col items-center text-center relative ${p.equipped ? 'ring-4 ring-emerald-400' : ''} ${p.locked ? 'ring-2 ring-amber-500' : ''}">
+                ${p.equipped ? '<span class="absolute top-1.5 left-1.5 bg-emerald-500 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full">TAKILI</span>' : ''}
+                <button onclick="toggleLock('${p.uid}')" title="${p.locked ? 'Kilidi Aç' : 'Kilitle'}" class="absolute top-1.5 right-1.5 w-7 h-7 rounded-full flex items-center justify-center text-sm shadow ${p.locked ? 'bg-amber-400 text-slate-900' : 'bg-white/80 text-slate-600 hover:bg-white'}">
+                  ${p.locked ? '🔒' : '🔓'}
+                </button>
+                ${vBadge ? `<span class="mt-2 bg-amber-400 text-slate-900 text-[9px] font-bold px-1.5 py-0.5 rounded-full">${vBadge}</span>` : ''}
+                <div class="text-4xl ${vBadge ? 'mt-1' : 'mt-4'} mb-1 ${p.variant === 'Rainbow' ? 'rainbow-anim' : ''}">${def.emoji}</div>
+                <div class="font-bold text-xs sm:text-sm leading-tight">${def.name}</div>
+                <div class="text-[10px] font-bold text-indigo-700 mt-0.5">⚔️ ${formatNum(getPetPower(p))}</div>
+                <div class="flex flex-wrap gap-1 mt-2 w-full">
+                  <button onclick="toggleEquip('${p.uid}')" class="w-full text-[10px] font-bold py-1 rounded-lg ${p.equipped ? 'bg-slate-600 text-white' : 'bg-indigo-600 text-white'}">${p.equipped ? 'Çıkar' : 'Tak'}</button>
+                  ${canMerge ? `<button onclick="mergePet('${p.dragonId}','${p.variant}')" class="w-full text-[10px] font-bold py-1 rounded-lg bg-amber-500 text-white">🔥 3x Birleştir</button>` : ''}
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    function toggleEquip(uid) {
+      const p = state.pets.find(x => x.uid === uid);
+      if (!p) return;
+      if (p.equipped) p.equipped = false;
+      else {
+        if (state.pets.filter(x => x.equipped).length >= getMaxPetSlots()) { toast('Tüm pet slotların dolu!', 'bg-rose-600'); return; }
+        p.equipped = true;
+      }
+      SoundFX.click(); syncPetMeshes(); updateHUD(); renderInventory(document.getElementById('modal-body')); saveGame(true);
+    }
+
+    function equipBest() {
+      const maxSlots = getMaxPetSlots();
+      state.pets.forEach(p => p.equipped = false);
+      [...state.pets].sort((a, b) => getPetPower(b) - getPetPower(a)).slice(0, maxSlots).forEach(p => p.equipped = true);
+      SoundFX.click(); syncPetMeshes(); updateHUD(); renderInventory(document.getElementById('modal-body'));
+      toast('En güçlü ejderhalar takıldı!', 'bg-emerald-600'); saveGame(true);
+    }
+
+    function mergePet(dragonId, variant) {
+      const matches = state.pets.filter(p => p.dragonId === dragonId && p.variant === variant && !p.locked);
+      if (matches.length < 3 || variant === 'Rainbow') {
+        toast('Birleştirme için kilitsiz en az 3 aynı ejderha gerekli!', 'bg-rose-600');
+        return;
+      }
+      const toRemove = new Set(matches.slice(0, 3).map(m => m.uid));
+      state.pets = state.pets.filter(p => !toRemove.has(p.uid));
+      const newVariant = variant === 'Normal' ? 'Shiny' : 'Rainbow';
+      addPet(dragonId, newVariant, true);
+      state.stats.merges++;
+      SoundFX.hatch(newVariant === 'Rainbow' ? 'Mythic' : 'Legendary');
+      toast(`🎉 3x Ejderha birleştirildi -> ${newVariant}!`, 'bg-fuchsia-600');
+      syncPetMeshes(); updateHUD(); renderInventory(document.getElementById('modal-body')); saveGame(true);
+    }
+
+    function renderEggs(el) {
+      const w = getWorldDef(state.currentWorld);
+      el.innerHTML = `
+        <div class="flex flex-col gap-3 mb-4">
+          ${w.eggs.map((egg, idx) => `
+            <div class="bg-gradient-to-r from-indigo-50 to-pink-50 border-2 border-indigo-200 rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-4">
+              <div class="flex items-center gap-4">
+                <div class="text-5xl">🥚</div>
+                <div>
+                  <div class="font-bold text-lg text-indigo-900">${egg.name} (${w.name})</div>
+                  <div class="text-sm font-semibold text-slate-600">Fiyat: <span class="text-amber-600 font-bold">${formatNum(egg.cost)} Altın</span></div>
+                </div>
+              </div>
+              <div class="flex gap-2">
+                <button onclick="hatchEggs('${w.id}', ${idx}, 1)" class="pet-btn bg-gradient-to-b from-amber-400 to-orange-500 text-white px-4 py-2 rounded-xl font-bold text-sm">Tekli (x1)</button>
+                <button onclick="hatchEggs('${w.id}', ${idx}, 3)" class="pet-btn bg-gradient-to-b from-pink-500 to-rose-600 text-white px-4 py-2 rounded-xl font-bold text-sm">Üçlü (x3)</button>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+
+        <div class="flex flex-wrap gap-2 mb-4">
+          <button onclick="state.autoHatch = !state.autoHatch; updateHUD(); renderEggs(document.getElementById('modal-body')); saveGame(true);" class="pet-btn ${state.autoHatch ? 'bg-emerald-500' : 'bg-slate-400'} text-white px-4 py-1.5 rounded-xl text-xs sm:text-sm font-bold">
+            🔄 Auto-Hatch: ${state.autoHatch ? 'AÇIK' : 'KAPALI'}
+          </button>
+          <button onclick="state.autoSellCommon = !state.autoSellCommon; renderEggs(document.getElementById('modal-body')); saveGame(true);" class="pet-btn ${state.autoSellCommon ? 'bg-amber-500' : 'bg-slate-400'} text-white px-4 py-1.5 rounded-xl text-xs sm:text-sm font-bold">
+            ♻️ Oto-Sat (Yaygın): ${state.autoSellCommon ? 'AÇIK' : 'KAPALI'}
+          </button>
+          <button onclick="state.autoSellRare = !state.autoSellRare; renderEggs(document.getElementById('modal-body')); saveGame(true);" class="pet-btn ${state.autoSellRare ? 'bg-sky-500' : 'bg-slate-400'} text-white px-4 py-1.5 rounded-xl text-xs sm:text-sm font-bold">
+            ♻️ Oto-Sat (Nadir): ${state.autoSellRare ? 'AÇIK' : 'KAPALI'}
+          </button>
+        </div>
+
+        <h3 class="font-bold text-slate-700 mb-2">Bu Dünyadan Çıkabilecek Ejderhalar</h3>
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+          ${DRAGONS.filter(d => d.world === w.id).map(d => `
+            <div class="rarity-${d.rarity} border-2 rounded-xl p-2.5 flex items-center gap-2.5">
+              <div class="text-3xl">${d.emoji}</div>
+              <div>
+                <div class="font-bold text-xs sm:text-sm">${d.name}</div>
+                <div class="text-[11px] font-semibold opacity-80">${RARITIES[d.rarity].name} • %${d.chance}</div>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    function renderIndex(el) {
+      const pct = Math.floor((state.discoveredIds.length / DRAGONS.length) * 100);
+      const bonusPct = Math.floor((getIndexBonus() - 1) * 100);
+      el.innerHTML = `
+        <div class="bg-emerald-50 border-2 border-emerald-200 rounded-2xl p-3.5 mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div class="font-bold text-emerald-900">Keşfedilen: ${state.discoveredIds.length} / ${DRAGONS.length} (%${pct})</div>
+          <div class="font-bold text-indigo-700 text-sm">Kalıcı Hasar & Şans Bonusu: +%${bonusPct}</div>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          ${DRAGONS.map(d => {
+            const found = state.discoveredIds.includes(d.id);
+            return `
+              <div class="${found ? `rarity-${d.rarity}` : 'bg-slate-200 border-slate-300 opacity-60'} border-2 rounded-xl p-2.5 flex flex-col items-center text-center">
+                <div class="text-3xl">${found ? d.emoji : '❓'}</div>
+                <div class="font-bold text-xs mt-1">${found ? d.name : '???'}</div>
+                <div class="text-[10px] font-semibold opacity-75">${RARITIES[d.rarity].name}</div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    function renderWheel(el) {
+      const elapsed = Date.now() - state.lastSpinTime;
+      const canSpin = elapsed >= 180000;
+      const rem = Math.max(0, Math.ceil((180000 - elapsed) / 1000));
+      el.innerHTML = `
+        <div class="flex flex-col items-center justify-center py-3 gap-4">
+          <div class="relative w-64 h-64 sm:w-72 sm:h-72">
+            <div class="absolute -top-3 left-1/2 -translate-x-1/2 text-3xl z-10">🔻</div>
+            <div id="spin-wheel" class="w-full h-full rounded-full border-8 border-white shadow-2xl overflow-hidden relative" style="background: conic-gradient(
+              #f59e0b 0deg 60deg, #06b6d4 60deg 120deg, #10b981 120deg 180deg,
+              #eab308 180deg 240deg, #ec4899 240deg 300deg, #6366f1 300deg 360deg
+            ); transform: rotate(${wheelAngle}deg);">
+              <div class="absolute inset-0 flex items-center justify-center">
+                <div class="w-12 h-12 rounded-full bg-white shadow-inner flex items-center justify-center font-bold text-xl">🎁</div>
+              </div>
+            </div>
+          </div>
+          <div class="flex flex-wrap justify-center gap-2 text-xs font-bold">
+            ${WHEEL_PRIZES.map(p => `<span class="px-2.5 py-1 rounded-full text-white" style="background:${p.color}">${p.label}</span>`).join('')}
+          </div>
+          <button ${(!canSpin || isSpinning) ? 'disabled' : ''} onclick="doSpin()" class="pet-btn ${canSpin ? 'bg-gradient-to-b from-fuchsia-500 to-purple-700' : 'bg-slate-400'} text-white px-8 py-3 rounded-2xl font-bold text-lg">
+            ${canSpin ? '🎰 Çarkı Çevir!' : `Bekle (${Math.floor(rem/60)}:${String(rem%60).padStart(2,'0')})`}
+          </button>
+        </div>
+      `;
+    }
+
+    function doSpin() {
+      if (isSpinning || (Date.now() - state.lastSpinTime) < 180000) return;
+      isSpinning = true;
+      const prizeIdx = Math.floor(Math.random() * WHEEL_PRIZES.length);
+      const prize = WHEEL_PRIZES[prizeIdx];
+      const spinDeg = 1440 + (360 - (prizeIdx * 60 + 30));
+      wheelAngle += spinDeg;
+      const wheelEl = document.getElementById('spin-wheel');
+      if (wheelEl) wheelEl.style.transform = `rotate(${wheelAngle}deg)`;
+      SoundFX.wobble();
+      setTimeout(() => {
+        state.lastSpinTime = Date.now();
+        if (prize.type === 'gold') state.gold += prize.val * (state.rebirths + 1);
+        else if (prize.type === 'gems') state.gems += prize.val;
+        else if (prize.type === 'coin2x') state.boosts.coin2x += prize.val;
+        else if (prize.type === 'luck2x') state.boosts.luck2x += prize.val;
+        isSpinning = false;
+        SoundFX.rebirth();
+        toast(`🎡 Kazandın: ${prize.label}!`, 'bg-fuchsia-600');
+        updateHUD();
+        renderWheel(document.getElementById('modal-body'));
+        saveGame(true);
+      }, 3900);
+    }
+
+    function renderWorlds(el) {
+      el.innerHTML = `<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">` + WORLDS.map((w, idx) => {
+        const unlocked = state.unlockedWorlds.includes(w.id);
+        const isCurrent = state.currentWorld === w.id;
+        return `
+          <div class="border-2 ${isCurrent ? 'border-emerald-500 bg-emerald-50' : 'border-slate-200 bg-white'} rounded-2xl p-4 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <div class="text-4xl">${w.icon}</div>
+              <div>
+                <div class="font-bold text-base">${idx + 1}. ${w.name}</div>
+                <div class="text-xs font-semibold text-slate-500">${unlocked ? 'Kilidi Açık' : `Fiyat: ${formatNum(w.cost)} Altın`}</div>
+              </div>
+            </div>
+            ${unlocked
+              ? `<button onclick="teleportWorld('${w.id}')" class="pet-btn ${isCurrent ? 'bg-slate-400' : 'bg-emerald-500'} text-white px-4 py-2 rounded-xl text-sm font-bold">${isCurrent ? 'Buradasın' : 'Işınlan'}</button>`
+              : `<button onclick="unlockWorld('${w.id}')" class="pet-btn bg-amber-500 text-white px-4 py-2 rounded-xl text-sm font-bold">Aç</button>`
+            }
+          </div>
+        `;
+      }).join('') + `</div>`;
+    }
+
+    function unlockWorld(id) {
+      const w = getWorldDef(id);
+      if (state.gold < w.cost) { toast('Yeterli Altının yok!', 'bg-rose-600'); return; }
+      state.gold -= w.cost;
+      state.unlockedWorlds.push(id);
+      SoundFX.rebirth(); toast(`🎉 ${w.name} açıldı!`, 'bg-emerald-600');
+      teleportWorld(id);
+    }
+
+    function teleportWorld(id) {
+      state.currentWorld = id;
+      loadWorld3D(id); syncPetMeshes(); closeModal(); saveGame(true);
+    }
+
+    function renderShop(el) {
+      el.innerHTML = `
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="border-2 border-amber-300 bg-amber-50 rounded-2xl p-4 flex items-center justify-between">
+            <div><div class="font-bold text-lg">🪙 2x Altın Boost (5 dk)</div><div class="text-xs text-slate-600">Tüm altın kazancını ikiye katlar</div></div>
+            <button onclick="buyBoost('coin2x', 40)" class="pet-btn bg-cyan-500 text-white px-4 py-2 rounded-xl font-bold text-sm">40 💎</button>
+          </div>
+          <div class="border-2 border-pink-300 bg-pink-50 rounded-2xl p-4 flex items-center justify-between">
+            <div><div class="font-bold text-lg">🍀 2x Şans Boost (5 dk)</div><div class="text-xs text-slate-600">Efsanevi+ yumurta şansını artırır</div></div>
+            <button onclick="buyBoost('luck2x', 50)" class="pet-btn bg-cyan-500 text-white px-4 py-2 rounded-xl font-bold text-sm">50 💎</button>
+          </div>
+          <div class="border-2 border-indigo-300 bg-indigo-50 rounded-2xl p-4 flex items-center justify-between">
+            <div><div class="font-bold text-lg">💰 Hazine Paketi</div><div class="text-xs text-slate-600">+${formatNum(500 * state.level * (state.rebirths + 1))} Altın verir</div></div>
+            <button onclick="buyGoldPack(30)" class="pet-btn bg-cyan-500 text-white px-4 py-2 rounded-xl font-bold text-sm">30 💎</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function buyBoost(key, cost) {
+      if (state.gems < cost) { toast('Yeterli Elmasın yok!', 'bg-rose-600'); return; }
+      state.gems -= cost; state.boosts[key] += 300;
+      SoundFX.gem(); toast('Boost aktifleştirildi! (+5 dk)', 'bg-emerald-600'); updateHUD(); saveGame(true);
+    }
+
+    function buyGoldPack(cost) {
+      if (state.gems < cost) { toast('Yeterli Elmasın yok!', 'bg-rose-600'); return; }
+      state.gems -= cost;
+      const amt = 500 * state.level * (state.rebirths + 1);
+      state.gold += amt;
+      SoundFX.coin(); toast(`+${formatNum(amt)} Altın kazanıldı!`, 'bg-amber-600'); updateHUD(); saveGame(true);
+    }
+
+    function renderUpgrades(el) {
+      const list = [
+        { key: 'speed',      name: 'Yürüme Hızı',    icon: '👟', base: 150,  cur: 'gold', max: 10 },
+        { key: 'petSlots',   name: 'Pet Slotu (+1)', icon: '🐾', base: 60,   cur: 'gems', max: 6 },
+        { key: 'coinMult',   name: 'Altın Çarpanı',  icon: '🪙', base: 250,  cur: 'gold', max: 15 },
+        { key: 'gemLuck',    name: 'Elmas Şansı',    icon: '💎', base: 35,   cur: 'gems', max: 10 },
+        { key: 'hatchSpeed', name: 'Yumurta Hızı',   icon: '🥚', base: 45,   cur: 'gems', max: 5 }
+      ];
+      el.innerHTML = `<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">` + list.map(u => {
+        const lvl = state.upgrades[u.key];
+        const cost = Math.floor(u.base * Math.pow(1.65, lvl));
+        const isMax = lvl >= u.max;
+        return `
+          <div class="border-2 border-slate-200 bg-white rounded-2xl p-4 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+              <div class="text-3xl">${u.icon}</div>
+              <div>
+                <div class="font-bold">${u.name}</div>
+                <div class="text-xs text-slate-500 font-semibold">Sv ${lvl} / ${u.max}</div>
+              </div>
+            </div>
+            <button ${isMax ? 'disabled' : ''} onclick="buyUpgrade('${u.key}', ${cost}, '${u.cur}', ${u.max})" class="pet-btn ${isMax ? 'bg-slate-400' : 'bg-indigo-600'} text-white px-4 py-2 rounded-xl font-bold text-sm">
+              ${isMax ? 'MAX' : `${formatNum(cost)} ${u.cur === 'gold' ? '🪙' : '💎'}`}
+            </button>
+          </div>
+        `;
+      }).join('') + `</div>`;
+    }
+
+    function buyUpgrade(key, cost, cur, max) {
+      if (state.upgrades[key] >= max) return;
+      if (state[cur] < cost) { toast('Yeterli kaynağın yok!', 'bg-rose-600'); return; }
+      state[cur] -= cost; state.upgrades[key]++;
+      SoundFX.gem(); updateHUD(); renderUpgrades(document.getElementById('modal-body')); saveGame(true);
+    }
+
+    function renderQuests(el) {
+      el.innerHTML = `<div class="flex flex-col gap-3">` + QUEST_DEFS.map(q => {
+        const prog = Math.min(getQuestProgress(q), q.target);
+        const claimed = state.claimedQuests.includes(q.id);
+        const done = prog >= q.target;
+        return `
+          <div class="border-2 ${done && !claimed ? 'border-emerald-400 bg-emerald-50' : 'border-slate-200 bg-white'} rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex-1">
+              <div class="font-bold text-base">${q.title}</div>
+              <div class="w-full bg-slate-200 h-2.5 rounded-full overflow-hidden my-1.5">
+                <div class="bg-gradient-to-r from-indigo-500 to-cyan-400 h-full" style="width:${(prog/q.target)*100}%"></div>
+              </div>
+              <div class="text-xs font-semibold text-slate-600">${prog} / ${q.target} • Ödül: ${formatNum(q.rewardGold)} 🪙 + ${q.rewardGems} 💎</div>
+            </div>
+            <button ${(!done || claimed) ? 'disabled' : ''} onclick="claimQuest('${q.id}')" class="pet-btn ${claimed ? 'bg-slate-400' : done ? 'bg-emerald-500' : 'bg-slate-300 text-slate-600'} text-white px-4 py-2 rounded-xl font-bold text-sm">
+              ${claimed ? 'Alındı' : done ? 'Ödülü Al' : 'Devam Ediyor'}
+            </button>
+          </div>
+        `;
+      }).join('') + `</div>`;
+    }
+
+    function claimQuest(id) {
+      const q = QUEST_DEFS.find(x => x.id === id);
+      if (!q || state.claimedQuests.includes(id)) return;
+      state.claimedQuests.push(id);
+      state.gold += q.rewardGold; state.gems += q.rewardGems;
+      SoundFX.rebirth(); toast(`🎉 Görev tamamlandı! +${q.rewardGems} Elmas`, 'bg-emerald-600');
+      updateHUD(); renderQuests(document.getElementById('modal-body')); saveGame(true);
+    }
+
+    function renderDaily(el) {
+      const today = new Date().toISOString().slice(0, 10);
+      const canClaim = state.daily.lastClaim !== today;
+      el.innerHTML = `<div class="grid grid-cols-2 sm:grid-cols-4 gap-3">` + DAILY_REWARDS.map(r => {
+        const claimed = r.day <= state.daily.streak && !canClaim;
+        const isNext = r.day === (state.daily.streak % 7) + 1 && canClaim;
+        return `
+          <div class="border-2 ${isNext ? 'border-amber-400 bg-amber-50 ring-2 ring-amber-300' : 'border-slate-200 bg-white'} rounded-2xl p-3 flex flex-col items-center text-center">
+            <div class="font-bold text-sm">Gün ${r.day}</div>
+            <div class="text-3xl my-2">🎁</div>
+            <div class="text-xs font-semibold text-slate-600 mb-2">${r.label}</div>
+            ${isNext ? `<button onclick="claimDaily(${r.day})" class="pet-btn bg-amber-500 text-white px-3 py-1 rounded-lg text-xs font-bold">AL!</button>`
+              : `<span class="text-xs font-bold ${claimed ? 'text-emerald-600' : 'text-slate-400'}">${claimed ? 'Alındı ✓' : 'Kilitli'}</span>`}
+          </div>
+        `;
+      }).join('') + `</div>`;
+    }
+
+    function claimDaily(day) {
+      const r = DAILY_REWARDS[day - 1];
+      state.gold += r.gold; state.gems += r.gems;
+      state.daily.streak = day; state.daily.lastClaim = new Date().toISOString().slice(0, 10);
+      SoundFX.rebirth(); toast(`🎁 Günlük ödül alındı: ${r.label}!`, 'bg-amber-600');
+      updateHUD(); renderDaily(document.getElementById('modal-body')); saveGame(true);
+    }
+
+    function renderRebirth(el) {
+      const cost = getRebirthCost();
+      const can = state.gold >= cost;
+      el.innerHTML = `
+        <div class="text-center max-w-md mx-auto py-4">
+          <div class="text-6xl mb-3">🔄</div>
+          <h3 class="text-2xl font-bold text-purple-700 mb-2">Mevcut Rebirth: ${state.rebirths}</h3>
+          <p class="text-sm text-slate-600 mb-4">Rebirth yaptığında Altınların sıfırlanır ama kalıcı olarak <b>+150% Altın Çarpanı</b> ve <b>+1 Ekstra Pet Slotu</b> kazanırsın! (Ejderhaların ve Elmasların korunur.)</p>
+          <div class="bg-purple-50 border-2 border-purple-200 rounded-2xl p-3 font-bold text-purple-900 mb-4">Gereken: ${formatNum(cost)} Altın</div>
+          <button ${!can ? 'disabled' : ''} onclick="doRebirth()" class="pet-btn ${can ? 'bg-gradient-to-b from-fuchsia-500 to-purple-700' : 'bg-slate-400'} text-white px-8 py-3 rounded-2xl font-bold text-lg">
+            Rebirth Yap!
+          </button>
+        </div>
+      `;
+    }
+
+    function doRebirth() {
+      const cost = getRebirthCost();
+      if (state.gold < cost) return;
+      state.gold = 0; state.rebirths++; state.gems += 100 * state.rebirths;
+      SoundFX.rebirth(); toast(`🌟 Rebirth #${state.rebirths} Başarılı!`, 'bg-purple-600');
+      updateHUD(); renderRebirth(document.getElementById('modal-body')); saveGame(true);
+    }
+
+    function renderAchievements(el) {
+      el.innerHTML = `<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">` + ACHIEVEMENTS.map(a => {
+        const done = a.check(state);
+        const claimed = state.claimedAchievements.includes(a.id);
+        return `
+          <div class="border-2 ${done ? 'border-yellow-400 bg-yellow-50' : 'border-slate-200 bg-white'} rounded-2xl p-3.5 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-3">
+              <div class="text-3xl">${a.icon}</div>
+              <div>
+                <div class="font-bold text-sm">${a.title}</div>
+                <div class="text-xs text-slate-600">${a.desc} (+${a.gems} 💎)</div>
+              </div>
+            </div>
+            <button ${(!done || claimed) ? 'disabled' : ''} onclick="claimAch('${a.id}', ${a.gems})" class="pet-btn ${claimed ? 'bg-slate-400' : done ? 'bg-amber-500' : 'bg-slate-300 text-slate-600'} text-white px-3 py-1.5 rounded-xl text-xs font-bold">
+              ${claimed ? 'Alındı' : done ? 'Al' : 'Kilitli'}
+            </button>
+          </div>
+        `;
+      }).join('') + `</div>`;
+    }
+
+    function claimAch(id, gems) {
+      if (state.claimedAchievements.includes(id)) return;
+      state.claimedAchievements.push(id); state.gems += gems;
+      SoundFX.gem(); toast(`🏆 Başarım ödülü: +${gems} Elmas!`, 'bg-amber-600');
+      updateHUD(); renderAchievements(document.getElementById('modal-body')); saveGame(true);
+    }
+
+    function renderSettings(el) {
+      el.innerHTML = `
+        <div class="flex flex-col gap-3 max-w-lg mx-auto">
+          <div class="flex items-center justify-between bg-slate-50 border-2 border-slate-200 p-3 rounded-2xl">
+            <span class="font-bold">🔊 Ses Efektleri</span>
+            <button onclick="state.settings.muted = !state.settings.muted; SoundFX.muted = state.settings.muted; renderSettings(document.getElementById('modal-body')); saveGame(true);" class="pet-btn ${state.settings.muted ? 'bg-rose-500' : 'bg-emerald-500'} text-white px-4 py-1.5 rounded-xl font-bold text-sm">
+              ${state.settings.muted ? 'Kapalı' : 'Açık'}
+            </button>
+          </div>
+          <div class="flex items-center justify-between bg-slate-50 border-2 border-slate-200 p-3 rounded-2xl">
+            <span class="font-bold">📱 Mobil Kontroller (Joystick)</span>
+            <button onclick="state.settings.mobileControls = !state.settings.mobileControls; applyMobileVisibility(); renderSettings(document.getElementById('modal-body')); saveGame(true);" class="pet-btn ${state.settings.mobileControls ? 'bg-emerald-500' : 'bg-slate-500'} text-white px-4 py-1.5 rounded-xl font-bold text-sm">
+              ${state.settings.mobileControls ? 'Açık' : 'Kapalı'}
+            </button>
+          </div>
+          <div class="flex items-center justify-between bg-slate-50 border-2 border-slate-200 p-3 rounded-2xl">
+            <span class="font-bold">✨ Grafik Kalitesi (Gölge)</span>
+            <button onclick="state.settings.highQuality = !state.settings.highQuality; renderer.shadowMap.enabled = state.settings.highQuality; renderSettings(document.getElementById('modal-body')); saveGame(true);" class="pet-btn ${state.settings.highQuality ? 'bg-indigo-600' : 'bg-slate-500'} text-white px-4 py-1.5 rounded-xl font-bold text-sm">
+              ${state.settings.highQuality ? 'Yüksek' : 'Performans'}
+            </button>
+          </div>
+
+          <div class="bg-indigo-50 border-2 border-indigo-200 p-3.5 rounded-2xl flex flex-col gap-2">
+            <div class="font-bold text-indigo-900 text-sm">🔐 Güvenli Kayıt Kodu (Base64 Export / Import)</div>
+            <textarea id="save-code-box" rows="3" placeholder="Kayıt kodunu almak için Kopyala'ya bas veya mevcut kodunu buraya yapıştırıp Yükle'ye bas..." class="w-full rounded-xl border-2 border-indigo-200 p-2 text-xs font-mono bg-white text-slate-800 select-text"></textarea>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="copySaveCode()" class="flex-1 pet-btn bg-indigo-600 text-white py-2 rounded-xl text-xs font-bold">📋 Kayıt Kodu Al & Kopyala</button>
+              <button onclick="importSaveCode()" class="flex-1 pet-btn bg-emerald-600 text-white py-2 rounded-xl text-xs font-bold">📥 Kodu Yükle</button>
+            </div>
+          </div>
+
+          <div class="bg-amber-50 border-2 border-amber-200 p-3.5 rounded-2xl flex flex-wrap gap-2 items-center justify-between">
+            <button onclick="downloadJsonBackup()" class="flex-1 pet-btn bg-amber-500 text-white py-2 rounded-xl text-xs font-bold">💾 .json Yedek İndir</button>
+            <label class="flex-1 pet-btn bg-sky-600 text-white py-2 rounded-xl text-xs font-bold text-center cursor-pointer">
+              📂 .json Yedek Yükle
+              <input type="file" accept=".json" onchange="uploadJsonBackup(this)" class="hidden" />
+            </label>
+          </div>
+
+          <div class="bg-emerald-50 border-2 border-emerald-200 p-2.5 rounded-2xl text-center text-xs font-bold text-emerald-800">
+            ✓ Otomatik Kayıt Aktif: Her işlemde, sekme kapanırken ve 10 saniyede bir kaydedilir.
+          </div>
+          <button onclick="resetGameData()" class="pet-btn bg-rose-600 text-white py-2.5 rounded-2xl font-bold text-sm">🗑️ Kaydı Sıfırla</button>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 9. BAŞLATMA & OTOMATİK KAYIT DÖNGÜSÜ
+    // =========================================================================
+    window.addEventListener('beforeunload', () => saveGame(false));
+    document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(false); });
+
+    window.onload = function () {
+      loadGame();
+      init3D();
+      updateHUD();
+      animate();
+      setInterval(() => saveGame(true), 10000);
+    };
+  </script>
+</body>
+</html>
